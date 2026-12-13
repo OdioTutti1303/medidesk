@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MediDesk – Lernapp für Medizinische Fachangestellte</title>
+  <meta name="description" content="Theoriewissen für die MFA-Ausbildung: Lektionen, Quiz, Karteikarten und Prüfungssimulation zu allen 12 Lernfeldern.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MediDesk">
+  <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Theme vor dem ersten Rendern setzen, damit nichts aufblitzt
+    try {
+      var s = JSON.parse(localStorage.getItem('medidesk.v1') || '{}');
+      var t = s.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#view">Zum Inhalt springen</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Hauptnavigation">
+      <a href="#/" class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z" fill="#fff"/></svg>
+        <span><strong>MediDesk</strong><small>Lernapp für MFA</small></span>
+      </a>
+      <nav class="nav" id="nav">
+        <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Übersicht</a>
+        <a href="#/lernplan" data-nav="lernplan"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2 2 4-4"/></svg>Lernplan</a>
+        <a href="#/lernfelder" data-nav="lf"><svg viewBox="0 0 24 24"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg>Lernfelder</a>
+        <a href="#/karten" data-nav="karten"><svg viewBox="0 0 24 24"><path d="M3 7h14v13H3zM7 3h14v13"/></svg>Karteikarten<span class="badge" id="badge-due" hidden></span></a>
+        <a href="#/pruefung" data-nav="pruefung"><svg viewBox="0 0 24 24"><path d="M9 3h6v3H9zM5 5h14v16H5zM8 12l3 3 5-6"/></svg>Prüfungssimulation</a>
+        <a href="#/faelle" data-nav="faelle"><svg viewBox="0 0 24 24"><path d="M9 4h6a2 2 0 0 1 2 2v1H7V6a2 2 0 0 1 2-2zM4 7h16v13H4zM12 11v5M9.5 13.5h5"/></svg>Fallaufgaben</a>
+        <a href="#/praxis" data-nav="praxis"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M9 15l3 3 3-3"/></svg>Praktische Prüfung</a>
+        <a href="#/rechnen" data-nav="rechnen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.5M12 12h.5M16 12h.5M8 16h.5M12 16h.5M16 16h.5"/></svg>Rechentrainer</a>
+        <a href="#/fehler" data-nav="fehler"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg>Fehlerkorb<span class="badge warn" id="badge-wrong" hidden></span></a>
+        <a href="#/glossar" data-nav="glossar"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Fachsprache</a>
+        <a href="#/fortschritt" data-nav="fortschritt"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Fortschritt</a>
+      </nav>
+      <div class="sidebar-foot">
+        <button class="btn ghost small" id="theme-toggle" type="button">
+          <svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span>Dunkles Design</span>
+        </button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Menü öffnen" aria-controls="sidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+        <form class="search" id="search-form" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="search" type="search" placeholder="Suchen: z. B. Hygiene, EBM, Tetanus …" aria-label="Lerninhalte durchsuchen" autocomplete="off">
+        </form>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Lerninhalte -->
+  <script src="js/data/lf01.js"></script>
+  <script src="js/data/lf02.js"></script>
+  <script src="js/data/lf03.js"></script>
+  <script src="js/data/lf04.js"></script>
+  <script src="js/data/lf05.js"></script>
+  <script src="js/data/lf06.js"></script>
+  <script src="js/data/lf07.js"></script>
+  <script src="js/data/lf08.js"></script>
+  <script src="js/data/lf09.js"></script>
+  <script src="js/data/lf10.js"></script>
+  <script src="js/data/lf11.js"></script>
+  <script src="js/data/lf12.js"></script>
+  <script src="js/data/glossar.js"></script>
+  <script src="js/data/kurzquiz.js"></script>
+  <!-- App -->
+  <script src="js/data/faelle.js"></script>
+  <script src="js/data/praxis.js"></script>
+  <script src="js/rechnen.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

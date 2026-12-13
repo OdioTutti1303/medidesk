@@ -1,0 +1,73 @@
+# MediDesk – Lernapp für Medizinische Fachangestellte
+
+Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelder des Rahmenlehrplans.
+
+## Funktionen
+
+- **71 Lektionen** zu allen 12 Lernfeldern, mit Tabellen, Merke-Kästen und 8 schematischen Abbildungen (Herz, Kreislauf, Rettungskette, EKG-Elektroden, EKG-Kurve, Infektionskette, Wirbelsäule, Neunerregel)
+- **Kurzquiz nach jeder Lektion**: 3 Verständnisfragen (213 insgesamt) mit Sofort-Feedback; falsche Antworten landen im Fehlerkorb
+- **Quiz je Lernfeld** (176 Fragen, Einfach- und Mehrfachauswahl) mit Erklärung zu jeder Antwort
+- **Prüfungssimulation**: 30 gemischte Fragen aus allen Lernfeldern, 45 Minuten, Note nach dem 100-Punkte-Schlüssel
+- **Lernplan**: Prüfungstermin und Lerntage eintragen – die App verteilt alle offenen Lektionen, plant Quiz, Karteikarten, Rechentrainer und Fallaufgaben ein und reserviert die letzten zwei Wochen für Wiederholung und Prüfungssimulationen
+- **Fallaufgaben**: 6 durchgehende Patientenfälle (42 Fragen) vom Empfang bis zur Abrechnung, wie in der praktischen Prüfung
+- **Praktische Prüfung**: 10 Prüfungsaufgaben (z. B. Blutentnahme, EKG, Impfung, Reanimation, Instrumentenaufbereitung) zum Durchspielen mit mitlaufender Uhr, Selbstcheck nach Prüfer-Checkliste (156 Prüfpunkte, wichtige Punkte markiert) und Fachgespräch-Training (50 Fragen mit Musterantwort)
+- **Rechentrainer**: 11 Aufgabentypen mit immer neuen Zahlen (Zuzahlung, Belastungsgrenze, Bezugspreis, Meldebestand, BMI, Schockindex, GOÄ, Entbindungstermin, Verjährung, Kündigungsfristen, Dosierung) samt Rechenweg
+- **Fehlerkorb**: falsch beantwortete Fragen gezielt wiederholen
+- **Karteikarten** (357 Karten inkl. Fachsprache) mit Lernkartei-Prinzip (5 Fächer, Wiederholung nach 1/2/4/8/16 Tagen)
+- **Fachsprache**: 88 Vorsilben, Nachsilben, Lagebezeichnungen, Organe und Begriffe
+- Volltextsuche (Taste `/`), helles/dunkles Design, Handy-tauglich, Fortschritt exportieren/importieren
+
+Der Fortschritt wird nur lokal im Browser gespeichert (`localStorage`).
+
+## Starten
+
+Ohne Installation: `index.html` per Doppelklick im Browser öffnen.
+
+Mit lokalem Server (dann auch offline als App installierbar):
+
+```powershell
+python -m http.server 8123
+```
+
+und http://localhost:8123 öffnen.
+
+## Auf dem Handy nutzen (GitHub Pages)
+
+MediDesk ist eine reine Web-App ohne Server-Code und lässt sich kostenlos über GitHub Pages veröffentlichen:
+
+1. Kostenloses Konto auf github.com anlegen und ein neues Repository erstellen (z. B. `medidesk`, ohne README).
+2. Den Code hochladen:
+
+   ```powershell
+   git remote add origin https://github.com/DEIN-NAME/medidesk.git
+   ```
+
+   ```powershell
+   git push -u origin main
+   ```
+
+3. Auf GitHub im Repository: **Settings → Pages → Source: „Deploy from a branch“, Branch `main`, Ordner `/ (root)`** → Save.
+4. Nach 1–2 Minuten ist die App unter `https://DEIN-NAME.github.io/medidesk/` erreichbar.
+5. Auf dem Handy öffnen und installieren:
+   - **Android (Chrome):** Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“
+   - **iPhone (Safari):** Teilen-Symbol → „Zum Home-Bildschirm“
+
+Danach funktioniert die App auch offline. Der Lernstand wird je Gerät gespeichert; zum Übertragen unter **Fortschritt** exportieren und auf dem anderen Gerät importieren.
+
+Updates: Änderungen committen, `CACHE` in `sw.js` erhöhen und `git push`. Installierte Apps laden die neue Version beim nächsten Öffnen im Hintergrund und zeigen sie beim übernächsten Start an.
+
+## Inhalte bearbeiten
+
+Jedes Lernfeld liegt in einer eigenen Datei unter `js/data/lfXX.js`:
+
+- Kurzquiz-Fragen stehen in `js/data/kurzquiz.js`, Schlüssel `lf-id/lektion-id`
+- Praktische Prüfungsaufgaben stehen in `js/data/praxis.js`; Checklisten-Punkte mit führendem `!` gelten als besonders wichtig
+- `lessons`: Lektionen mit HTML-Inhalt (Kästen: `<div class="merke">`, `<div class="info">`, `<div class="achtung">`)
+- `cards`: Karteikarten `{ q, a }`
+- `quiz`: Fragen `{ q, options, correct, explanation }`; `correct` ist ein Index oder bei Mehrfachauswahl ein Array
+
+Nach Änderungen an Dateien die Versionsnummer `CACHE` in `sw.js` erhöhen, damit installierte Apps die neuen Inhalte laden.
+
+## Hinweis
+
+Die Inhalte sind sorgfältig zusammengestellt, ersetzen aber keine Lehrbücher oder Unterlagen der Berufsschule. Fristen, Grenzwerte und Richtlinien (z. B. STIKO, G-BA, Beitragssätze) ändern sich: im Zweifel die aktuelle Quelle prüfen.

@@ -1,0 +1,1915 @@
+/* MediDesk – Lernapp für Medizinische Fachangestellte
+ * Reines Vanilla-JS, keine Abhängigkeiten. Fortschritt wird in localStorage gespeichert.
+ */
+(() => {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // Hilfsfunktionen
+  // ---------------------------------------------------------------------------
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const range = (n) => Array.from({ length: n }, (_, i) => i);
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const stripTags = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const isTyping = (e) => !!(e.target && e.target.closest && e.target.closest('input, textarea, select'));
+  const DAY = 864e5;
+  const startOfDay = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const fmtDate = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const fmtTime = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+
+  // ---------------------------------------------------------------------------
+  // Daten aufbereiten
+  // ---------------------------------------------------------------------------
+  const D = window.MFA || { lernfelder: [], glossary: [] };
+  const LF = D.lernfelder.sort((a, b) => a.nr - b.nr);
+  const lfById = new Map(LF.map((lf) => [lf.id, lf]));
+
+  LF.forEach((lf) => {
+    lf.lessons.forEach((l, i) => {
+      l.lf = lf;
+      l.key = `${lf.id}/${l.id}`;
+      l.idx = i;
+      l.text = stripTags(l.content.replace(/<figure[\s\S]*?<\/figure>/g, ' '));
+      l.minutes = Math.max(2, Math.round(l.text.split(' ').length / 180));
+    });
+    lf.quiz.forEach((q, i) => {
+      q.id = `${lf.id}-q${i + 1}`;
+      q.lf = lf;
+      q.correct = [].concat(q.correct);
+    });
+    lf.cards = lf.cards.map((c, i) => ({ id: `${lf.id}-c${i + 1}`, front: c.q, back: c.a, lf }));
+  });
+
+  const glossary = D.glossary.map((g) => ({ ...g, id: 'gl-' + slug(g.term) }));
+  const glossaryCards = glossary.map((g) => ({ id: g.id, front: g.term, back: g.def, lf: null, cat: g.cat }));
+  const allQuestions = LF.flatMap((lf) => lf.quiz);
+  const qById = new Map(allQuestions.map((q) => [q.id, q]));
+  // Kurzquiz: 3 Fragen pro Lektion; falsche Antworten landen ebenfalls im Fehlerkorb
+  const KURZ = window.MFA_KURZ || {};
+  LF.forEach((lf) => lf.lessons.forEach((l) => {
+    l.check = (KURZ[l.key] || []).map((q, i) => ({ ...q, id: `${lf.id}-k-${l.id}-${i + 1}`, lf, lesson: l, correct: [].concat(q.correct) }));
+    l.check.forEach((q) => qById.set(q.id, q));
+  }));
+  const allLessons = LF.flatMap((lf) => lf.lessons);
+  const allCards = LF.flatMap((lf) => lf.cards).concat(glossaryCards);
+
+  // ---------------------------------------------------------------------------
+  // Speicher (localStorage)
+  // ---------------------------------------------------------------------------
+  const KEY = 'medidesk.v1';
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 } });
+  let S;
+  try {
+    S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
+  } catch (e) {
+    S = defaults();
+  }
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* Speicher voll oder gesperrt */ }
+    updateBadges();
+  };
+
+  // Lerntage in Folge
+  function touchStreak() {
+    const today = startOfDay();
+    if (S.streak.day === today) return;
+    S.streak.count = S.streak.day === today - DAY ? S.streak.count + 1 : 1;
+    S.streak.day = today;
+    save();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Karteikarten: einfaches Leitner-System mit 5 Fächern
+  // ---------------------------------------------------------------------------
+  const INTERVAL_DAYS = [0, 1, 2, 4, 8, 16];
+  const cardState = (id) => S.cards[id] || null;
+  const isDue = (id) => { const c = S.cards[id]; return !!c && c.due <= Date.now(); };
+  const isNew = (id) => !S.cards[id];
+  function rateCard(id, rating) { // 0 = nicht gewusst, 1 = unsicher, 2 = gewusst
+    const prev = S.cards[id] || { box: 0 };
+    let box;
+    if (rating === 0) box = 1;
+    else if (rating === 1) box = Math.max(1, Math.min(prev.box, 2));
+    else box = Math.min(5, Math.max(1, prev.box + 1));
+    const days = rating === 0 ? 0 : INTERVAL_DAYS[box];
+    S.cards[id] = { box, due: rating === 0 ? Date.now() : startOfDay() + days * DAY, seen: Date.now() };
+    touchStreak();
+    save();
+  }
+  const dueCount = (cards) => cards.filter((c) => isDue(c.id)).length;
+  const knownCount = (cards) => cards.filter((c) => (S.cards[c.id]?.box || 0) >= 3).length;
+
+  // ---------------------------------------------------------------------------
+  // Fortschritt
+  // ---------------------------------------------------------------------------
+  function lfProgress(lf) {
+    const read = lf.lessons.filter((l) => S.read[l.key]).length;
+    const quizBest = S.quiz[lf.id]?.best ?? null;
+    const known = knownCount(lf.cards);
+    const parts = [read / lf.lessons.length, (quizBest || 0) / 100, known / lf.cards.length];
+    return { read, total: lf.lessons.length, quizBest, known, cards: lf.cards.length, overall: Math.round((parts.reduce((a, b) => a + b, 0) / parts.length) * 100) };
+  }
+  function overallProgress() {
+    const vals = LF.map((lf) => lfProgress(lf).overall);
+    return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // UI-Bausteine
+  // ---------------------------------------------------------------------------
+  const view = $('#view');
+  let cleanup = null; // wird beim Seitenwechsel aufgerufen (Timer, Key-Handler)
+
+  const icon = {
+    check: '<svg viewBox="0 0 24 24" class="i"><path d="M5 12l5 5L20 7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" class="i"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    arrowR: '<svg viewBox="0 0 24 24" class="i"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    arrowL: '<svg viewBox="0 0 24 24" class="i"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+    book: '<svg viewBox="0 0 24 24" class="i"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/></svg>',
+    quiz: '<svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17v.5"/></svg>',
+    cards: '<svg viewBox="0 0 24 24" class="i"><path d="M3 7h14v13H3zM7 3h14v13"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" class="i"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>',
+    calc: '<svg viewBox="0 0 24 24" class="i"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.5M12 12h.5M16 12h.5M8 16h.5M12 16h.5M16 16h.5"/></svg>',
+    flag: '<svg viewBox="0 0 24 24" class="i"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>'
+  };
+
+  function progressBar(value, color) {
+    return `<div class="bar" role="progressbar" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="100"><span style="width:${value}%;${color ? `background:${color}` : ''}"></span></div>`;
+  }
+  function ring(value, size = 120, label = '') {
+    const r = (size - 14) / 2;
+    const c = 2 * Math.PI * r;
+    return `<div class="ring" style="width:${size}px;height:${size}px">
+      <svg viewBox="0 0 ${size} ${size}" aria-hidden="true">
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-bg"/>
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - value / 100)}"/>
+      </svg>
+      <div class="ring-label"><strong>${value}%</strong>${label ? `<small>${label}</small>` : ''}</div>
+    </div>`;
+  }
+  const lfBadge = (lf) => `<span class="lf-badge" style="--c:${lf.color}">LF ${lf.nr}</span>`;
+  const crumbs = (items) => `<nav class="crumbs" aria-label="Brotkrumen">${items.map(([href, label]) => href ? `<a href="${href}">${esc(label)}</a>` : `<span>${esc(label)}</span>`).join('<span class="sep">/</span>')}</nav>`;
+
+  function render(html, navKey) {
+    view.innerHTML = html;
+    $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
+    closeMenu();
+  }
+
+  function updateBadges() {
+    const due = dueCount(allCards);
+    const wrong = Object.keys(S.wrong).filter((id) => qById.has(id)).length;
+    const bd = $('#badge-due');
+    const bw = $('#badge-wrong');
+    if (bd) { bd.hidden = !due; bd.textContent = due; }
+    if (bw) { bw.hidden = !wrong; bw.textContent = wrong; }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ansichten
+  // ---------------------------------------------------------------------------
+  function viewHome() {
+    const totalRead = allLessons.filter((l) => S.read[l.key]).length;
+    const due = dueCount(allCards);
+    const wrong = Object.keys(S.wrong).filter((id) => qById.has(id)).length;
+    const quizVals = LF.map((lf) => S.quiz[lf.id]?.best).filter((v) => v != null);
+    const quizAvg = quizVals.length ? Math.round(quizVals.reduce((a, b) => a + b, 0) / quizVals.length) : null;
+    const lastLesson = S.last && allLessons.find((l) => l.key === S.last);
+    const nextLesson = (lastLesson && !S.read[lastLesson.key] && lastLesson) || allLessons.find((l) => !S.read[l.key]);
+    const streak = S.streak.day >= startOfDay() - DAY ? S.streak.count : 0;
+    const hour = new Date().getHours();
+    const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Hallo' : 'Guten Abend';
+
+    render(`
+      <section class="hero">
+        <div>
+          <p class="eyebrow">${greet}!</p>
+          <h1>Dein Theoriewissen für die MFA-Prüfung</h1>
+          <p class="lead">${LF.length} Lernfelder · ${allLessons.length} Lektionen · ${allQuestions.length} Prüfungsfragen · ${allCards.length} Karteikarten</p>
+          <div class="hero-actions">
+            ${nextLesson
+              ? `<a class="btn primary" href="#/lf/${nextLesson.lf.id}/${nextLesson.id}">${icon.book}${lastLesson && nextLesson === lastLesson ? 'Weiterlesen' : 'Nächste Lektion'}: ${esc(nextLesson.title)}</a>`
+              : `<a class="btn primary" href="#/pruefung">${icon.flag}Alle Lektionen gelesen – Prüfung simulieren</a>`}
+          </div>
+        </div>
+        ${ring(overallProgress(), 132, 'Gesamt')}
+      </section>
+
+      <section class="stats">
+        <div class="stat"><span class="stat-v">${totalRead}<small>/${allLessons.length}</small></span><span class="stat-l">Lektionen gelesen</span></div>
+        <div class="stat"><span class="stat-v">${quizAvg == null ? '–' : quizAvg + '%'}</span><span class="stat-l">Ø bestes Quiz</span></div>
+        <a class="stat link" href="#/karten/faellig"><span class="stat-v">${due}</span><span class="stat-l">Karten fällig</span></a>
+        <a class="stat link" href="#/fehler"><span class="stat-v">${wrong}</span><span class="stat-l">Fragen im Fehlerkorb</span></a>
+        <div class="stat"><span class="stat-v">${icon.flame}${streak}</span><span class="stat-l">${streak === 1 ? 'Lerntag' : 'Lerntage'} in Folge</span></div>
+      </section>
+
+      ${homePlanBox()}
+
+      <section class="quick">
+        <a class="quick-card" href="#/pruefung"><span class="qi" style="--c:#0f766e">${icon.flag}</span><span><strong>Prüfungssimulation</strong><small>30 gemischte Fragen, 45 Minuten, mit Note</small></span></a>
+        <a class="quick-card" href="#/karten"><span class="qi" style="--c:#7c3aed">${icon.cards}</span><span><strong>Karteikarten</strong><small>Wiederholen mit dem Lernkartei-Prinzip</small></span></a>
+        <a class="quick-card" href="#/faelle"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Fallaufgaben</strong><small>Patientenfälle vom Empfang bis zur Abrechnung</small></span></a>
+        <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
+        <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
+        <a class="quick-card" href="#/glossar"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Fachsprache</strong><small>${glossary.length} medizinische Begriffe</small></span></a>
+      </section>
+
+      <h2 class="section-title">Lernfelder</h2>
+      <div class="lf-grid">${LF.map(lfCard).join('')}</div>
+    `, 'home');
+  }
+
+  function lfCard(lf) {
+    const p = lfProgress(lf);
+    return `<a class="lf-card" href="#/lf/${lf.id}" style="--c:${lf.color}">
+      <div class="lf-card-top">${lfBadge(lf)}<span class="lf-pct">${p.overall}%</span></div>
+      <h3>${esc(lf.short)}</h3>
+      <p>${esc(lf.summary)}</p>
+      ${progressBar(p.overall, lf.color)}
+      <div class="lf-meta"><span>${icon.book}${p.read}/${p.total}</span><span>${icon.quiz}${p.quizBest == null ? '–' : p.quizBest + '%'}</span><span>${icon.cards}${p.known}/${p.cards}</span></div>
+    </a>`;
+  }
+
+  function viewLernfelder() {
+    render(`
+      <h1>Lernfelder</h1>
+      <p class="lead">Die Inhalte orientieren sich am Rahmenlehrplan für Medizinische Fachangestellte.</p>
+      <div class="lf-grid">${LF.map(lfCard).join('')}</div>
+    `, 'lf');
+  }
+
+  function viewLF(id) {
+    const lf = lfById.get(id);
+    if (!lf) return notFound();
+    const p = lfProgress(lf);
+    const due = dueCount(lf.cards);
+    render(`
+      ${crumbs([['#/lernfelder', 'Lernfelder'], [null, `LF ${lf.nr}`]])}
+      <header class="lf-head" style="--c:${lf.color}">
+        ${lfBadge(lf)}
+        <h1>${esc(lf.title)}</h1>
+        <p class="lead">${esc(lf.summary)}</p>
+        <div class="lf-head-actions">
+          <a class="btn primary" href="#/quiz/${lf.id}">${icon.quiz}Quiz starten (${lf.quiz.length} Fragen)</a>
+          <a class="btn" href="#/karten/${lf.id}">${icon.cards}Karteikarten${due ? ` · ${due} fällig` : ''}</a>
+        </div>
+      </header>
+      <div class="lf-layout">
+        <ol class="lesson-list">
+          ${lf.lessons.map((l, i) => `
+            <li><a href="#/lf/${lf.id}/${l.id}" class="${S.read[l.key] ? 'done' : ''}">
+              <span class="num">${S.read[l.key] ? icon.check : i + 1}</span>
+              <span class="t"><strong>${esc(l.title)}</strong><small>${icon.clock}ca. ${l.minutes} Min. Lesezeit</small></span>
+              ${S.kurz[l.key] ? `<span class="pill ${S.kurz[l.key].best === S.kurz[l.key].total ? 'ok' : ''}" title="Bestes Kurzquiz-Ergebnis">${S.kurz[l.key].best}/${S.kurz[l.key].total}</span>` : ''}
+              ${icon.arrowR}
+            </a></li>`).join('')}
+        </ol>
+        <aside class="panel">
+          <h3>Dein Stand</h3>
+          <div class="kv"><span>Lektionen</span><strong>${p.read} / ${p.total}</strong></div>
+          ${progressBar(pct(p.read, p.total), lf.color)}
+          <div class="kv"><span>Bestes Quiz</span><strong>${p.quizBest == null ? 'noch nicht' : p.quizBest + ' %'}</strong></div>
+          ${progressBar(p.quizBest || 0, lf.color)}
+          <div class="kv"><span>Karten sicher</span><strong>${p.known} / ${p.cards}</strong></div>
+          ${progressBar(pct(p.known, p.cards), lf.color)}
+        </aside>
+      </div>
+    `, 'lf');
+  }
+
+  function viewLesson(lfId, lessonId) {
+    const lf = lfById.get(lfId);
+    const l = lf && lf.lessons.find((x) => x.id === lessonId);
+    if (!l) return notFound();
+    S.last = l.key;
+    touchStreak();
+    save();
+    const prev = lf.lessons[l.idx - 1];
+    const next = lf.lessons[l.idx + 1];
+    const done = !!S.read[l.key];
+    render(`
+      ${crumbs([['#/lernfelder', 'Lernfelder'], [`#/lf/${lf.id}`, `LF ${lf.nr}`], [null, l.title]])}
+      <article class="lesson" style="--c:${lf.color}">
+        <header>
+          ${lfBadge(lf)} <span class="muted">Lektion ${l.idx + 1} von ${lf.lessons.length} · ca. ${l.minutes} Min.</span>
+          <h1>${esc(l.title)}</h1>
+        </header>
+        <div class="prose">${l.content}</div>
+        ${l.check.length ? '<section class="kurz" id="kurz" aria-label="Kurzquiz zur Lektion"></section>' : ''}
+        <footer class="lesson-foot">
+          <button class="btn ${done ? '' : 'primary'}" id="mark-read" type="button">${done ? icon.check + 'Gelesen' : 'Als gelesen markieren'}</button>
+          <div class="pager">
+            ${prev ? `<a class="btn ghost" href="#/lf/${lf.id}/${prev.id}">${icon.arrowL}Zurück</a>` : ''}
+            ${next
+              ? `<a class="btn" href="#/lf/${lf.id}/${next.id}" data-advance>Weiter: ${esc(next.title)}${icon.arrowR}</a>`
+              : `<a class="btn" href="#/quiz/${lf.id}" data-advance>Quiz zu LF ${lf.nr}${icon.arrowR}</a>`}
+          </div>
+        </footer>
+      </article>
+    `, 'lf');
+    const readBtn = $('#mark-read');
+    const showRead = () => {
+      readBtn.classList.toggle('primary', !S.read[l.key]);
+      readBtn.innerHTML = S.read[l.key] ? icon.check + 'Gelesen' : 'Als gelesen markieren';
+    };
+    readBtn.addEventListener('click', () => { S.read[l.key] = !S.read[l.key]; save(); showRead(); });
+    // „Weiter" markiert die Lektion automatisch als gelesen
+    const adv = $('[data-advance]');
+    if (adv) adv.addEventListener('click', () => { S.read[l.key] = true; save(); });
+    if (l.check.length) kurzQuiz(l, $('#kurz'), showRead, next ? `#/lf/${lf.id}/${next.id}` : `#/quiz/${lf.id}`, next ? 'Nächste Lektion' : `Quiz zu LF ${lf.nr}`);
+    window.scrollTo(0, 0);
+  }
+
+  // Kurzquiz am Ende einer Lektion: Sofort-Feedback je Frage, Ergebnis nach der letzten Antwort
+  function kurzQuiz(l, box, onDone, nextHref, nextLabel) {
+    const letters = 'ABCDEFG';
+    let items;
+    const isOk = (it) => it.sel !== null && it.q.correct.includes(it.sel);
+
+    function reset() {
+      items = l.check.map((q) => ({ q, order: shuffle(range(q.options.length)), sel: null }));
+      draw();
+    }
+
+    function draw() {
+      const answered = items.filter((it) => it.sel !== null).length;
+      const right = items.filter(isOk).length;
+      const done = answered === items.length;
+      const prev = S.kurz[l.key];
+      const status = done ? `${right} von ${items.length} richtig`
+        : prev ? `Zuletzt ${prev.last} von ${prev.total} richtig` : `${answered} von ${items.length} beantwortet`;
+      box.innerHTML = `
+        <div class="kurz-head">
+          <div><p class="eyebrow">Kurzquiz</p><h2>Hast du’s verstanden?</h2></div>
+          <span class="pill ${prev && !done ? (prev.last === prev.total ? 'ok' : '') : ''}">${status}</span>
+        </div>
+        ${items.map((it, qi) => {
+          const q = it.q;
+          const has = it.sel !== null;
+          return `<div class="kurz-q">
+            <p class="kurz-qt"><span class="num">${qi + 1}</span><span>${esc(q.q)}</span></p>
+            <div class="options">
+              ${it.order.map((oi, pos) => {
+                let cls = '';
+                if (has && q.correct.includes(oi)) cls = 'correct';
+                else if (has && it.sel === oi) cls = 'wrong';
+                return `<button type="button" class="option ${cls}" data-q="${qi}" data-oi="${oi}" ${has ? 'disabled' : ''}>
+                  <span class="key">${letters[pos]}</span><span>${esc(q.options[oi])}</span>
+                  ${cls === 'correct' ? icon.check : cls === 'wrong' ? icon.x : ''}
+                </button>`;
+              }).join('')}
+            </div>
+            ${has ? `<div class="feedback ${isOk(it) ? 'ok' : 'bad'}"><strong>${isOk(it) ? 'Richtig!' : 'Leider falsch.'}</strong><p>${esc(q.explanation || '')}</p></div>` : ''}
+          </div>`;
+        }).join('')}
+        ${done ? `
+          <div class="kurz-result ${right === items.length ? 'ok' : right === 0 ? 'bad' : 'mid'}">
+            <div>
+              <strong>${right === items.length ? 'Alles richtig – stark!' : right === 0 ? 'Lies die Lektion am besten noch einmal.' : 'Fast geschafft!'}</strong>
+              <p>${right} von ${items.length} richtig. Die Lektion ist als gelesen markiert.${right < items.length ? ' Falsche Antworten liegen im Fehlerkorb.' : ''}</p>
+            </div>
+            <div class="kurz-actions">
+              <button type="button" class="btn ghost" id="kurz-again">Nochmal</button>
+              <a class="btn primary" href="${nextHref}">${esc(nextLabel)}${icon.arrowR}</a>
+            </div>
+          </div>` : ''}
+      `;
+      $$('.option', box).forEach((b) => b.addEventListener('click', () => answer(Number(b.dataset.q), Number(b.dataset.oi))));
+      $('#kurz-again', box)?.addEventListener('click', () => { reset(); box.scrollIntoView({ block: 'start' }); });
+    }
+
+    function answer(qi, oi) {
+      const it = items[qi];
+      if (it.sel !== null) return;
+      it.sel = oi;
+      recordAnswer(it.q, isOk(it));
+      if (items.every((x) => x.sel !== null)) {
+        const right = items.filter(isOk).length;
+        const prev = S.kurz[l.key] || { best: 0, attempts: 0 };
+        S.kurz[l.key] = { last: right, total: items.length, best: Math.max(prev.best, right), attempts: prev.attempts + 1, at: Date.now() };
+        S.read[l.key] = true;
+        touchStreak();
+        onDone();
+      }
+      save();
+      draw();
+    }
+
+    reset();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Quiz-Engine (Übungsmodus mit Sofort-Feedback, Prüfungsmodus mit Timer)
+  // ---------------------------------------------------------------------------
+  function runQuiz(opts) {
+    const { title, questions, mode = 'practice', back, onFinish, timeLimit, crumbItems } = opts;
+    if (cleanup) { cleanup(); cleanup = null; }
+    const items = questions.map((q) => ({ q, order: shuffle(range(q.options.length)), sel: new Set(), checked: false }));
+    let idx = 0;
+    let finished = false;
+    let timer = null;
+    let remaining = timeLimit || 0;
+    const startedAt = Date.now();
+
+    const isMulti = (q) => q.correct.length > 1;
+    const isRight = (it) => it.sel.size === it.q.correct.length && it.q.correct.every((c) => it.sel.has(c));
+
+    function draw() {
+      const it = items[idx];
+      const q = it.q;
+      const multi = isMulti(q);
+      const answered = items.filter((x) => (mode === 'exam' ? x.sel.size > 0 : x.checked)).length;
+      const showFeedback = mode === 'practice' && it.checked;
+      const letters = 'ABCDEFG';
+      render(`
+        ${crumbItems ? crumbs(crumbItems) : ''}
+        <div class="quiz">
+          <div class="quiz-top">
+            <div>
+              <p class="eyebrow">${esc(title)}</p>
+              <p class="muted">Frage ${idx + 1} von ${items.length}${q.lf ? ` · LF ${q.lf.nr}` : ''}</p>
+            </div>
+            ${mode === 'exam' ? `<div class="timer ${remaining < 300 ? 'warn' : ''}" id="timer">${icon.clock}<span>${fmtTime(remaining)}</span></div>` : ''}
+          </div>
+          ${progressBar(pct(answered, items.length))}
+          <div class="question">
+            <h2>${esc(q.q)}</h2>
+            ${multi ? '<p class="hint">Mehrere Antworten sind richtig.</p>' : ''}
+            <div class="options" role="${multi ? 'group' : 'radiogroup'}">
+              ${it.order.map((oi, pos) => {
+                const selected = it.sel.has(oi);
+                let cls = selected ? 'selected' : '';
+                if (showFeedback) {
+                  if (q.correct.includes(oi)) cls += ' correct';
+                  else if (selected) cls += ' wrong';
+                }
+                return `<button type="button" class="option ${cls}" data-oi="${oi}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${selected}" ${showFeedback ? 'disabled' : ''}>
+                  <span class="key">${letters[pos]}</span><span>${esc(q.options[oi])}</span>
+                  ${showFeedback && q.correct.includes(oi) ? icon.check : ''}${showFeedback && selected && !q.correct.includes(oi) ? icon.x : ''}
+                </button>`;
+              }).join('')}
+            </div>
+            ${showFeedback ? `
+              <div class="feedback ${isRight(it) ? 'ok' : 'bad'}">
+                <strong>${isRight(it) ? 'Richtig!' : 'Leider falsch.'}</strong>
+                <p>${esc(q.explanation || '')}</p>
+              </div>` : ''}
+          </div>
+          <div class="quiz-actions">
+            ${mode === 'exam' ? `<button class="btn ghost" id="prev" type="button" ${idx === 0 ? 'disabled' : ''}>${icon.arrowL}Zurück</button>` : '<span></span>'}
+            ${mode === 'practice'
+              ? (it.checked
+                ? `<button class="btn primary" id="next" type="button">${idx < items.length - 1 ? 'Nächste Frage' : 'Auswertung'}${icon.arrowR}</button>`
+                : `<button class="btn primary" id="check" type="button" ${it.sel.size ? '' : 'disabled'}>Antwort prüfen</button>`)
+              : (idx < items.length - 1
+                ? `<button class="btn primary" id="next" type="button">Weiter${icon.arrowR}</button>`
+                : `<button class="btn primary" id="submit" type="button">Prüfung abgeben</button>`)}
+          </div>
+          ${mode === 'exam' ? `
+            <div class="q-grid" aria-label="Fragenübersicht">
+              ${items.map((x, i) => `<button type="button" class="${i === idx ? 'cur' : ''} ${x.sel.size ? 'ans' : ''}" data-jump="${i}">${i + 1}</button>`).join('')}
+            </div>
+            <p class="muted small center"><button class="linkish" id="submit2" type="button">Prüfung vorzeitig abgeben</button></p>` : ''}
+          <p class="muted small center kbd-hint">Tastatur: A–D wählen · Enter ${mode === 'practice' ? 'prüfen/weiter' : 'weiter'}</p>
+        </div>
+      `, mode === 'exam' ? 'pruefung' : (opts.navKey || 'lf'));
+
+      $$('.option', view).forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.oi))));
+      $('#check')?.addEventListener('click', check);
+      $('#next')?.addEventListener('click', next);
+      $('#prev')?.addEventListener('click', () => { idx--; draw(); });
+      $('#submit')?.addEventListener('click', confirmSubmit);
+      $('#submit2')?.addEventListener('click', confirmSubmit);
+      $$('[data-jump]', view).forEach((b) => b.addEventListener('click', () => { idx = Number(b.dataset.jump); draw(); }));
+    }
+
+    function select(oi) {
+      const it = items[idx];
+      if (mode === 'practice' && it.checked) return;
+      if (isMulti(it.q)) { it.sel.has(oi) ? it.sel.delete(oi) : it.sel.add(oi); }
+      else { it.sel = new Set([oi]); }
+      draw();
+    }
+    function check() {
+      const it = items[idx];
+      if (!it.sel.size) return;
+      it.checked = true;
+      recordAnswer(it.q, isRight(it));
+      save();
+      draw();
+    }
+    function next() {
+      if (idx < items.length - 1) { idx++; draw(); window.scrollTo(0, 0); }
+      else finish();
+    }
+    function confirmSubmit() {
+      const open = items.filter((x) => !x.sel.size).length;
+      if (open && !confirm(`Noch ${open} Frage(n) unbeantwortet. Trotzdem abgeben?`)) return;
+      finish();
+    }
+    function finish() {
+      if (finished) return;
+      finished = true;
+      if (timer) clearInterval(timer);
+      if (mode === 'exam') items.forEach((it) => recordAnswer(it.q, isRight(it)));
+      const right = items.filter(isRight).length;
+      const score = pct(right, items.length);
+      touchStreak();
+      onFinish && onFinish({ right, total: items.length, score, seconds: Math.round((Date.now() - startedAt) / 1000) });
+      save();
+      showResult(right, score);
+    }
+
+    function showResult(right, score) {
+      const g = grade(score);
+      const passed = score >= 50;
+      render(`
+        ${crumbItems ? crumbs(crumbItems) : ''}
+        <section class="result">
+          ${ring(score, 150, `${right} von ${items.length}`)}
+          <div>
+            <p class="eyebrow">${esc(title)} – Auswertung</p>
+            <h1>${mode === 'exam' ? (passed ? 'Bestanden!' : 'Nicht bestanden') : score >= 80 ? 'Sehr stark!' : score >= 50 ? 'Gut gemacht!' : 'Dranbleiben!'}</h1>
+            <p class="lead">${mode === 'exam' ? `Note: <strong>${g.note} (${g.label})</strong> · Bestehensgrenze 50 %` : `${right} von ${items.length} Fragen richtig beantwortet.`}</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">Nochmal</button>
+              <a class="btn" href="${back}">Zurück</a>
+              ${Object.keys(S.wrong).length ? '<a class="btn ghost" href="#/fehler">Fehlerkorb öffnen</a>' : ''}
+            </div>
+          </div>
+        </section>
+        <h2 class="section-title">Alle Fragen im Überblick</h2>
+        <div class="review">
+          ${items.map((it, i) => {
+            const ok = isRight(it);
+            return `<details class="review-item ${ok ? 'ok' : 'bad'}" ${ok ? '' : 'open'}>
+              <summary><span class="mark">${ok ? icon.check : icon.x}</span><span>${i + 1}. ${esc(it.q.q)}</span></summary>
+              <ul>${it.q.options.map((o, oi) => `<li class="${it.q.correct.includes(oi) ? 'is-correct' : ''} ${it.sel.has(oi) ? 'is-picked' : ''}">${esc(o)}${it.q.correct.includes(oi) ? ' <em>✓ richtig</em>' : ''}${it.sel.has(oi) && !it.q.correct.includes(oi) ? ' <em>– deine Wahl</em>' : ''}</li>`).join('')}</ul>
+              <p class="expl">${esc(it.q.explanation || '')}</p>
+            </details>`;
+          }).join('')}
+        </div>
+      `, mode === 'exam' ? 'pruefung' : (opts.navKey || 'lf'));
+      $('#again').addEventListener('click', () => opts.restart());
+      window.scrollTo(0, 0);
+    }
+
+    // Tastatursteuerung
+    const onKey = (e) => {
+      if (finished || isTyping(e)) return;
+      const it = items[idx];
+      const k = e.key.toUpperCase();
+      const pos = 'ABCDEFG'.indexOf(k);
+      const num = '1234567'.indexOf(e.key);
+      const p = pos >= 0 ? pos : num;
+      if (p >= 0 && p < it.order.length) { e.preventDefault(); select(it.order[p]); return; }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (mode === 'practice') { it.checked ? next() : check(); }
+        else if (idx < items.length - 1) next();
+      }
+      if (mode === 'exam' && e.key === 'ArrowLeft' && idx > 0) { idx--; draw(); }
+      if (mode === 'exam' && e.key === 'ArrowRight' && idx < items.length - 1) { idx++; draw(); }
+    };
+    document.addEventListener('keydown', onKey);
+
+    if (mode === 'exam' && timeLimit) {
+      timer = setInterval(() => {
+        remaining--;
+        const t = $('#timer');
+        if (t) { t.querySelector('span').textContent = fmtTime(Math.max(0, remaining)); t.classList.toggle('warn', remaining < 300); }
+        if (remaining <= 0) { alert('Die Zeit ist abgelaufen. Die Prüfung wird jetzt ausgewertet.'); finish(); }
+      }, 1000);
+    }
+
+    cleanup = () => {
+      document.removeEventListener('keydown', onKey);
+      if (timer) clearInterval(timer);
+    };
+    draw();
+  }
+
+  function recordAnswer(q, right) {
+    if (right) delete S.wrong[q.id];
+    else S.wrong[q.id] = (S.wrong[q.id] || 0) + 1;
+  }
+
+  function grade(score) {
+    // Notenschlüssel nach IHK/Kammer-Punktesystem
+    if (score >= 92) return { note: 1, label: 'sehr gut' };
+    if (score >= 81) return { note: 2, label: 'gut' };
+    if (score >= 67) return { note: 3, label: 'befriedigend' };
+    if (score >= 50) return { note: 4, label: 'ausreichend' };
+    if (score >= 30) return { note: 5, label: 'mangelhaft' };
+    return { note: 6, label: 'ungenügend' };
+  }
+
+  function viewQuiz(lfId) {
+    const lf = lfById.get(lfId);
+    if (!lf) return notFound();
+    const start = () => runQuiz({
+      title: `Quiz LF ${lf.nr}: ${lf.short}`,
+      questions: shuffle(lf.quiz),
+      back: `#/lf/${lf.id}`,
+      crumbItems: [['#/lernfelder', 'Lernfelder'], [`#/lf/${lf.id}`, `LF ${lf.nr}`], [null, 'Quiz']],
+      restart: start,
+      onFinish: ({ score }) => {
+        const prev = S.quiz[lf.id] || { best: 0, attempts: 0 };
+        S.quiz[lf.id] = { best: Math.max(prev.best, score), last: score, attempts: prev.attempts + 1, at: Date.now() };
+      }
+    });
+    start();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Prüfungssimulation
+  // ---------------------------------------------------------------------------
+  const EXAM_SIZE = 30;
+  const EXAM_MIN = 45;
+
+  function viewExamHome() {
+    const hist = S.exams.slice(-8).reverse();
+    render(`
+      <h1>Prüfungssimulation</h1>
+      <p class="lead">Teste dich wie in der schriftlichen Abschlussprüfung: ${EXAM_SIZE} zufällige Fragen aus allen Lernfeldern, ${EXAM_MIN} Minuten Zeit, Auswertung erst am Ende.</p>
+      <div class="exam-start">
+        <div class="panel">
+          <h3>So läuft's ab</h3>
+          <ul class="checklist">
+            <li>${icon.check}Fragen aus allen ${LF.length} Lernfeldern, gleichmäßig gemischt</li>
+            <li>${icon.check}Du kannst zwischen den Fragen hin- und herspringen</li>
+            <li>${icon.check}Kein Feedback während der Prüfung</li>
+            <li>${icon.check}Note nach dem 100-Punkte-Schlüssel der Kammern, bestanden ab 50 %</li>
+            <li>${icon.check}Falsch beantwortete Fragen landen im Fehlerkorb</li>
+          </ul>
+          <a class="btn primary big" href="#/pruefung/start">${icon.flag}Prüfung starten</a>
+        </div>
+        <div class="panel">
+          <h3>Bisherige Ergebnisse</h3>
+          ${hist.length ? `<table class="tbl"><thead><tr><th>Datum</th><th>Ergebnis</th><th>Note</th><th>Zeit</th></tr></thead><tbody>
+            ${hist.map((e) => `<tr><td>${fmtDate(e.at)}</td><td>${e.right}/${e.total} (${e.score}%)</td><td><span class="pill ${e.score >= 50 ? 'ok' : 'bad'}">${grade(e.score).note}</span></td><td>${fmtTime(e.seconds)}</td></tr>`).join('')}
+          </tbody></table>` : '<p class="muted">Noch keine Prüfung absolviert.</p>'}
+        </div>
+      </div>
+    `, 'pruefung');
+  }
+
+  function pickExamQuestions() {
+    // Gleichmäßig über alle Lernfelder verteilen
+    const pools = LF.map((lf) => shuffle(lf.quiz));
+    const picked = [];
+    let round = 0;
+    while (picked.length < Math.min(EXAM_SIZE, allQuestions.length)) {
+      for (const pool of shuffle(pools)) {
+        if (pool[round] && picked.length < EXAM_SIZE) picked.push(pool[round]);
+      }
+      round++;
+    }
+    return shuffle(picked);
+  }
+
+  function viewExamRun() {
+    const start = () => runQuiz({
+      title: 'Prüfungssimulation',
+      questions: pickExamQuestions(),
+      mode: 'exam',
+      timeLimit: EXAM_MIN * 60,
+      back: '#/pruefung',
+      restart: start,
+      onFinish: ({ right, total, score, seconds }) => {
+        S.exams.push({ at: Date.now(), right, total, score, seconds });
+        S.exams = S.exams.slice(-50);
+      }
+    });
+    start();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fehlerkorb
+  // ---------------------------------------------------------------------------
+  function wrongQuestions() {
+    return Object.keys(S.wrong).map((id) => qById.get(id)).filter(Boolean);
+  }
+  function viewWrong() {
+    const qs = wrongQuestions().sort((a, b) => (S.wrong[b.id] || 0) - (S.wrong[a.id] || 0));
+    render(`
+      <h1>Fehlerkorb</h1>
+      <p class="lead">Hier sammeln sich alle Fragen, die du falsch beantwortet hast. Beantwortest du sie richtig, verschwinden sie aus dem Korb.</p>
+      ${qs.length ? `
+        <a class="btn primary" href="#/fehler/start">${icon.quiz}${qs.length} Frage${qs.length === 1 ? '' : 'n'} wiederholen</a>
+        <ul class="wrong-list">
+          ${qs.map((q) => `<li>${lfBadge(q.lf)}<span>${esc(q.q)}</span><span class="pill bad" title="So oft falsch">${S.wrong[q.id]}×</span></li>`).join('')}
+        </ul>` : `<div class="empty">${icon.check}<p>Dein Fehlerkorb ist leer. Stark!</p><a class="btn" href="#/pruefung">Prüfung simulieren</a></div>`}
+    `, 'fehler');
+  }
+  function viewWrongRun() {
+    const qs = wrongQuestions();
+    if (!qs.length) { location.hash = '#/fehler'; return; }
+    const start = () => {
+      const now = wrongQuestions();
+      if (!now.length) { location.hash = '#/fehler'; return; }
+      runQuiz({ title: 'Fehlerkorb', questions: shuffle(now), back: '#/fehler', restart: start, navKey: 'fehler' });
+    };
+    start();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Karteikarten
+  // ---------------------------------------------------------------------------
+  function deckInfo(cards) {
+    return { total: cards.length, due: dueCount(cards), fresh: cards.filter((c) => isNew(c.id)).length, known: knownCount(cards) };
+  }
+  function viewCardsHome() {
+    const totalDue = dueCount(allCards);
+    const boxes = [0, 1, 2, 3, 4, 5].map((b) => allCards.filter((c) => (S.cards[c.id]?.box || 0) === b).length);
+    const deck = (href, title, sub, color, cards) => {
+      const d = deckInfo(cards);
+      return `<a class="deck" href="${href}" style="--c:${color}">
+        <div><strong>${esc(title)}</strong><small>${esc(sub)}</small></div>
+        <div class="deck-meta">${d.due ? `<span class="pill warn">${d.due} fällig</span>` : ''}${d.fresh ? `<span class="pill">${d.fresh} neu</span>` : ''}<span class="muted">${d.known}/${d.total} sicher</span></div>
+        ${progressBar(pct(d.known, d.total), color)}
+      </a>`;
+    };
+    render(`
+      <h1>Karteikarten</h1>
+      <p class="lead">Lernkartei mit 5 Fächern: Gewusste Karten wandern ein Fach weiter und kommen seltener wieder (nach 1, 2, 4, 8, 16 Tagen). Nicht gewusste Karten starten wieder in Fach 1.</p>
+      <div class="boxes">
+        ${['Neu', 'Fach 1', 'Fach 2', 'Fach 3', 'Fach 4', 'Fach 5'].map((l, i) => `<div class="box"><strong>${boxes[i]}</strong><small>${l}</small></div>`).join('')}
+      </div>
+      <div class="hero-actions">
+        <a class="btn primary ${totalDue ? '' : 'disabled'}" href="#/karten/faellig" ${totalDue ? '' : 'aria-disabled="true"'}>${icon.cards}${totalDue ? `${totalDue} fällige Karten wiederholen` : 'Keine Karten fällig'}</a>
+        <a class="btn" href="#/karten/alle">Alle Karten gemischt</a>
+      </div>
+      <h2 class="section-title">Stapel</h2>
+      <div class="deck-grid">
+        ${LF.map((lf) => deck(`#/karten/${lf.id}`, `LF ${lf.nr}: ${lf.short}`, `${lf.cards.length} Karten`, lf.color, lf.cards)).join('')}
+        ${deck('#/karten/glossar', 'Medizinische Fachsprache', `${glossaryCards.length} Begriffe`, '#0369a1', glossaryCards)}
+      </div>
+    `, 'karten');
+  }
+
+  function viewCardsSession(deckId) {
+    let cards; let title; let back = '#/karten';
+    if (deckId === 'faellig') { cards = allCards.filter((c) => isDue(c.id)); title = 'Fällige Karten'; }
+    else if (deckId === 'alle') { cards = allCards; title = 'Alle Karten'; }
+    else if (deckId === 'glossar') { cards = glossaryCards; title = 'Medizinische Fachsprache'; }
+    else {
+      const lf = lfById.get(deckId);
+      if (!lf) return notFound();
+      cards = lf.cards; title = `LF ${lf.nr}: ${lf.short}`;
+    }
+    // Reihenfolge: fällige zuerst, dann neue, dann der Rest
+    const order = (list) => [
+      ...shuffle(list.filter((c) => isDue(c.id))),
+      ...shuffle(list.filter((c) => isNew(c.id))),
+      ...shuffle(list.filter((c) => !isDue(c.id) && !isNew(c.id)))
+    ];
+    let queue = order(cards).slice(0, deckId === 'alle' ? 40 : 200);
+    if (!queue.length) {
+      render(`<div class="empty">${icon.check}<p>Keine Karten in diesem Stapel fällig.</p><a class="btn" href="${back}">Zurück zu den Stapeln</a></div>`, 'karten');
+      return;
+    }
+    const total = queue.length;
+    let doneCount = 0;
+    const stats = [0, 0, 0];
+    let flipped = false;
+
+    function draw() {
+      if (!queue.length) return finish();
+      const c = queue[0];
+      const st = cardState(c.id);
+      render(`
+        ${crumbs([['#/karten', 'Karteikarten'], [null, title]])}
+        <div class="fc-wrap">
+          <div class="fc-top"><span class="muted">${doneCount} von ${total} erledigt</span><span class="muted">${c.lf ? `LF ${c.lf.nr}` : esc(c.cat || 'Fachsprache')} · ${st ? `Fach ${st.box}` : 'neu'}</span></div>
+          ${progressBar(pct(doneCount, total))}
+          <button type="button" class="flashcard ${flipped ? 'flipped' : ''}" id="card" aria-live="polite" style="--c:${c.lf ? c.lf.color : '#0369a1'}">
+            <span class="fc-face fc-front"><small>Frage</small><span class="fc-text">${esc(c.front)}</span><span class="fc-hint">Tippen oder Leertaste zum Umdrehen</span></span>
+            <span class="fc-face fc-back"><small>Antwort</small><span class="fc-text">${esc(c.back)}</span></span>
+          </button>
+          <div class="fc-actions" ${flipped ? '' : 'hidden'}>
+            <button class="btn rate r0" data-r="0" type="button">Nicht gewusst <kbd>1</kbd></button>
+            <button class="btn rate r1" data-r="1" type="button">Unsicher <kbd>2</kbd></button>
+            <button class="btn rate r2" data-r="2" type="button">Gewusst <kbd>3</kbd></button>
+          </div>
+        </div>
+      `, 'karten');
+      $('#card').addEventListener('click', flip);
+      $$('.rate').forEach((b) => b.addEventListener('click', () => rate(Number(b.dataset.r))));
+    }
+    function flip() {
+      flipped = !flipped;
+      $('#card').classList.toggle('flipped', flipped);
+      $('.fc-actions').hidden = !flipped;
+    }
+    function rate(r) {
+      if (!flipped) return;
+      const c = queue.shift();
+      rateCard(c.id, r);
+      stats[r]++;
+      if (r === 0) queue.splice(Math.min(queue.length, 3), 0, c); // bald nochmal zeigen
+      else doneCount++;
+      flipped = false;
+      draw();
+    }
+    function finish() {
+      cleanup && cleanup();
+      cleanup = null;
+      render(`
+        <div class="empty">
+          ${icon.check}
+          <h2>Runde geschafft!</h2>
+          <p>${total} Karten wiederholt · ${stats[2]}× gewusst · ${stats[1]}× unsicher · ${stats[0]}× nicht gewusst</p>
+          <div class="hero-actions center"><a class="btn primary" href="#/karten">Zu den Stapeln</a><a class="btn" href="#/">Zur Übersicht</a></div>
+        </div>
+      `, 'karten');
+    }
+    const onKey = (e) => {
+      if (isTyping(e)) return;
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
+      if (['1', '2', '3'].includes(e.key)) rate(Number(e.key) - 1);
+    };
+    document.addEventListener('keydown', onKey);
+    cleanup = () => document.removeEventListener('keydown', onKey);
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Glossar
+  // ---------------------------------------------------------------------------
+  function viewGlossary() {
+    const cats = [...new Set(glossary.map((g) => g.cat))];
+    render(`
+      <h1>Medizinische Fachsprache</h1>
+      <p class="lead">Vorsilben, Nachsilben, Lage- und Richtungsbezeichnungen, Organe und wichtige Begriffe. Alle Einträge gibt es auch als <a href="#/karten/glossar">Karteikarten</a>.</p>
+      <div class="filter-row">
+        <input type="search" id="gl-filter" placeholder="Begriff filtern …" aria-label="Fachbegriffe filtern">
+        <div class="chips">${['Alle', ...cats].map((c, i) => `<button type="button" class="chip ${i === 0 ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      </div>
+      <dl class="glossary" id="gl-list"></dl>
+    `, 'glossar');
+    let cat = 'Alle';
+    const list = $('#gl-list');
+    const input = $('#gl-filter');
+    const draw = () => {
+      const f = input.value.trim().toLowerCase();
+      const rows = glossary.filter((g) => (cat === 'Alle' || g.cat === cat) && (!f || g.term.toLowerCase().includes(f) || g.def.toLowerCase().includes(f)));
+      list.innerHTML = rows.length
+        ? rows.map((g) => `<div class="gl-row"><dt>${esc(g.term)}</dt><dd>${esc(g.def)}<small>${esc(g.cat)}</small></dd></div>`).join('')
+        : '<p class="muted">Kein Begriff gefunden.</p>';
+    };
+    input.addEventListener('input', draw);
+    $$('.chip').forEach((b) => b.addEventListener('click', () => {
+      cat = b.dataset.cat;
+      $$('.chip').forEach((x) => x.classList.toggle('active', x === b));
+      draw();
+    }));
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Suche
+  // ---------------------------------------------------------------------------
+  function viewSearch(raw) {
+    const q = raw.trim();
+    const ql = q.toLowerCase();
+    const pattern = new RegExp('(' + reEscape(esc(q)) + ')', 'gi');
+    const hl = (text) => esc(text).replace(pattern, '<mark>$1</mark>');
+    const snippet = (text) => {
+      const i = text.toLowerCase().indexOf(ql);
+      if (i < 0) return esc(text.slice(0, 160)) + '…';
+      const s = Math.max(0, i - 70);
+      return (s ? '…' : '') + hl(text.slice(s, i + ql.length + 110)) + '…';
+    };
+    const lessons = ql.length < 2 ? [] : allLessons.filter((l) => l.title.toLowerCase().includes(ql) || l.text.toLowerCase().includes(ql));
+    const terms = ql.length < 2 ? [] : glossary.filter((g) => g.term.toLowerCase().includes(ql) || g.def.toLowerCase().includes(ql));
+    const qs = ql.length < 2 ? [] : allQuestions.filter((x) => x.q.toLowerCase().includes(ql));
+    render(`
+      <h1>Suche</h1>
+      <p class="lead">${ql.length < 2 ? 'Bitte mindestens 2 Zeichen eingeben.' : `${lessons.length + terms.length + qs.length} Treffer für „${esc(q)}"`}</p>
+      ${lessons.length ? `<h2 class="section-title">Lektionen</h2><ul class="results">${lessons.map((l) => `<li><a href="#/lf/${l.lf.id}/${l.id}">${lfBadge(l.lf)}<strong>${hl(l.title)}</strong><p>${snippet(l.text)}</p></a></li>`).join('')}</ul>` : ''}
+      ${terms.length ? `<h2 class="section-title">Fachbegriffe</h2><dl class="glossary">${terms.map((g) => `<div class="gl-row"><dt>${hl(g.term)}</dt><dd>${hl(g.def)}</dd></div>`).join('')}</dl>` : ''}
+      ${qs.length ? `<h2 class="section-title">Quizfragen</h2><ul class="results">${qs.map((x) => `<li><a href="#/quiz/${x.lf.id}">${lfBadge(x.lf)}<span>${hl(x.q)}</span></a></li>`).join('')}</ul>` : ''}
+    `, '');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fortschritt
+  // ---------------------------------------------------------------------------
+  function viewProgress() {
+    render(`
+      <h1>Dein Fortschritt</h1>
+      <div class="progress-top">
+        ${ring(overallProgress(), 150, 'Gesamt')}
+        <p class="lead">Der Gesamtfortschritt je Lernfeld setzt sich zu gleichen Teilen aus gelesenen Lektionen, deinem besten Quiz-Ergebnis und sicher gelernten Karteikarten (ab Fach 3) zusammen.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>Lernfeld</th><th>Lektionen</th><th>Bestes Quiz</th><th>Versuche</th><th>Karten sicher</th><th>Gesamt</th></tr></thead>
+          <tbody>
+            ${LF.map((lf) => {
+              const p = lfProgress(lf);
+              return `<tr>
+                <td><a href="#/lf/${lf.id}">${lfBadge(lf)} ${esc(lf.short)}</a></td>
+                <td>${p.read}/${p.total}</td>
+                <td>${p.quizBest == null ? '–' : p.quizBest + ' %'}</td>
+                <td>${S.quiz[lf.id]?.attempts || 0}</td>
+                <td>${p.known}/${p.cards}</td>
+                <td class="cell-bar">${progressBar(p.overall, lf.color)}<span>${p.overall}%</span></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+      <h2 class="section-title">Daten</h2>
+      <p class="muted">Dein Fortschritt wird nur lokal in diesem Browser gespeichert. Mit Export/Import kannst du ihn auf ein anderes Gerät übertragen.</p>
+      <div class="hero-actions">
+        <button class="btn" id="export" type="button">Fortschritt exportieren</button>
+        <label class="btn">Fortschritt importieren<input type="file" id="import" accept="application/json" hidden></label>
+        <button class="btn danger" id="reset" type="button">Alles zurücksetzen</button>
+      </div>
+    `, 'fortschritt');
+    $('#export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `medidesk-fortschritt-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    $('#import').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (typeof data !== 'object' || !data.read) throw new Error('Format');
+        S = Object.assign(defaults(), data);
+        save();
+        applyTheme();
+        viewProgress();
+        toast('Fortschritt importiert.');
+      } catch (err) {
+        toast('Die Datei konnte nicht gelesen werden.');
+      }
+    });
+    $('#reset').addEventListener('click', () => {
+      if (!confirm('Wirklich den gesamten Lernfortschritt löschen? Das kann nicht rückgängig gemacht werden.')) return;
+      const theme = S.theme;
+      S = defaults();
+      S.theme = theme;
+      save();
+      viewProgress();
+      toast('Fortschritt zurückgesetzt.');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rechentrainer
+  // ---------------------------------------------------------------------------
+  const CALC = window.MFA_RECHNEN || { topics: [], fmt: {} };
+  const calcById = new Map(CALC.topics.map((t) => [t.id, t]));
+  const CALC_SIZE = 10;
+
+  function parseNum(str) {
+    let s = String(str).replace(/[€\s]|kg\/m²|ml|EUR/gi, '');
+    if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '');
+    s = s.replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+  }
+  function parseDate(str) {
+    const m = String(str).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/);
+    if (!m) return null;
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const d = new Date(y, Number(m[2]) - 1, Number(m[1]));
+    return d.getMonth() === Number(m[2]) - 1 ? d : null;
+  }
+  function showAnswer(t) {
+    const f = CALC.fmt;
+    if (t.type === 'date') return f.dstr(t.answer);
+    if (t.money) return f.eur(t.answer);
+    return f.num(t.answer, t.decimals ?? 2) + (t.unit ? ' ' + t.unit : '');
+  }
+  function checkCalc(t, input) {
+    if (t.type === 'date') {
+      const d = parseDate(input);
+      if (!d) return null;
+      return d.getTime() === t.answer.getTime();
+    }
+    const n = parseNum(input);
+    if (Number.isNaN(n)) return null;
+    return Math.abs(n - t.answer) <= (t.tol || 0) + 1e-9;
+  }
+
+  function viewCalcHome() {
+    const st = (id) => S.calc[id] || { right: 0, total: 0 };
+    const all = CALC.topics.reduce((a, t) => ({ right: a.right + st(t.id).right, total: a.total + st(t.id).total }), { right: 0, total: 0 });
+    render(`
+      <h1>Rechentrainer</h1>
+      <p class="lead">Rechenaufgaben, wie sie in der Prüfung vorkommen – bei jedem Durchgang mit neuen Zahlen. Gib dein Ergebnis ein und sieh dir danach den Rechenweg an.</p>
+      <div class="hero-actions">
+        <a class="btn primary big" href="#/rechnen/mix">${icon.calc}Gemischt üben (${CALC_SIZE} Aufgaben)</a>
+        ${all.total ? `<span class="muted">Bisher ${all.right} von ${all.total} Aufgaben richtig (${pct(all.right, all.total)} %)</span>` : ''}
+      </div>
+      <h2 class="section-title">Themen</h2>
+      <div class="lf-grid">
+        ${CALC.topics.map((t) => {
+          const s = st(t.id);
+          const lf = LF.find((x) => x.nr === t.lf);
+          return `<a class="lf-card" href="#/rechnen/${t.id}" style="--c:${t.color}">
+            <div class="lf-card-top">${lf ? lfBadge(lf) : ''}<span class="lf-pct">${s.total ? pct(s.right, s.total) + '%' : ''}</span></div>
+            <h3>${esc(t.title)}</h3>
+            <p>${esc(t.desc)}</p>
+            ${progressBar(s.total ? pct(s.right, s.total) : 0, t.color)}
+            <div class="lf-meta"><span>${icon.check}${s.right}/${s.total} richtig</span></div>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'rechnen');
+  }
+
+  function viewCalcRun(topicId) {
+    const topic = calcById.get(topicId);
+    if (topicId !== 'mix' && !topic) return notFound();
+    const title = topic ? topic.title : 'Gemischtes Training';
+    const make = () => {
+      const pool = topic ? Array(CALC_SIZE).fill(topic) : shuffle(CALC.topics.concat(CALC.topics)).slice(0, CALC_SIZE);
+      return pool.map((t) => ({ topic: t, task: t.gen(), input: '', result: undefined }));
+    };
+    let items = make();
+    let idx = 0;
+    const crumbItems = [['#/rechnen', 'Rechentrainer'], [null, title]];
+
+    function draw() {
+      const it = items[idx];
+      const t = it.task;
+      const done = it.result !== undefined;
+      render(`
+        ${crumbs(crumbItems)}
+        <div class="quiz">
+          <div class="quiz-top">
+            <div>
+              <p class="eyebrow">${esc(it.topic.title)}</p>
+              <p class="muted">Aufgabe ${idx + 1} von ${items.length}</p>
+            </div>
+          </div>
+          ${progressBar(pct(items.filter((x) => x.result !== undefined).length, items.length))}
+          <div class="question">
+            <h2 class="calc-q">${t.q}</h2>
+            <details class="calc-formula"><summary>Formel anzeigen</summary><p>${esc(it.topic.formula)}</p></details>
+            <form class="calc-form" id="calc-form" autocomplete="off">
+              <label class="sr-only" for="calc-in">Dein Ergebnis</label>
+              <input id="calc-in" class="calc-input ${done ? (it.result ? 'ok' : 'bad') : ''}" type="text" inputmode="${t.type === 'date' ? 'text' : 'decimal'}"
+                placeholder="${t.type === 'date' ? 'TT.MM.JJJJ' : 'Ergebnis'}" value="${esc(it.input)}" ${done ? 'disabled' : ''}>
+              <span class="calc-unit">${t.type === 'date' ? '' : t.money ? '€' : esc(t.unit || '')}</span>
+              ${done ? '' : '<button class="btn primary" type="submit">Prüfen</button>'}
+            </form>
+            <p class="calc-msg muted small" id="calc-msg" aria-live="polite"></p>
+            ${done ? `
+              <div class="feedback ${it.result ? 'ok' : 'bad'}">
+                <strong>${it.result ? 'Richtig!' : `Leider falsch. Richtig ist: ${esc(showAnswer(t))}`}</strong>
+                <ol class="calc-steps">${t.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+              </div>` : ''}
+          </div>
+          <div class="quiz-actions">
+            <span></span>
+            ${done ? `<button class="btn primary" id="next" type="button">${idx < items.length - 1 ? 'Nächste Aufgabe' : 'Auswertung'}${icon.arrowR}</button>` : ''}
+          </div>
+          <p class="muted small center kbd-hint">Dezimalzahlen mit Komma oder Punkt · Datum als TT.MM.JJJJ · Enter zum Prüfen</p>
+        </div>
+      `, 'rechnen');
+      const inp = $('#calc-in');
+      $('#calc-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = inp.value.trim();
+        const res = checkCalc(t, val);
+        if (res === null) {
+          $('#calc-msg').textContent = t.type === 'date' ? 'Bitte ein Datum im Format TT.MM.JJJJ eingeben.' : 'Bitte eine Zahl eingeben, z. B. 12,50.';
+          inp.focus();
+          return;
+        }
+        it.input = val;
+        it.result = res;
+        const s = S.calc[it.topic.id] || { right: 0, total: 0 };
+        S.calc[it.topic.id] = { right: s.right + (res ? 1 : 0), total: s.total + 1, at: Date.now() };
+        save();
+        draw();
+      });
+      const nextBtn = $('#next');
+      if (nextBtn) { nextBtn.addEventListener('click', next); nextBtn.focus(); }
+      else inp.focus();
+    }
+    function next() {
+      if (idx < items.length - 1) { idx++; draw(); window.scrollTo(0, 0); }
+      else result();
+    }
+    function result() {
+      touchStreak();
+      const right = items.filter((x) => x.result).length;
+      const score = pct(right, items.length);
+      render(`
+        ${crumbs(crumbItems)}
+        <section class="result">
+          ${ring(score, 150, `${right} von ${items.length}`)}
+          <div>
+            <p class="eyebrow">${esc(title)} – Auswertung</p>
+            <h1>${score >= 80 ? 'Sehr stark!' : score >= 50 ? 'Gut gemacht!' : 'Dranbleiben!'}</h1>
+            <p class="lead">${right} von ${items.length} Aufgaben richtig gerechnet.</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">Neue Aufgaben</button>
+              <a class="btn" href="#/rechnen">Zurück</a>
+            </div>
+          </div>
+        </section>
+        <h2 class="section-title">Alle Aufgaben im Überblick</h2>
+        <div class="review">
+          ${items.map((x, i) => `<details class="review-item ${x.result ? 'ok' : 'bad'}" ${x.result ? '' : 'open'}>
+            <summary><span class="mark">${x.result ? icon.check : icon.x}</span><span>${i + 1}. ${esc(x.topic.title)}: deine Antwort ${esc(x.input)} · richtig ${esc(showAnswer(x.task))}</span></summary>
+            <p class="expl">${x.task.q}</p>
+            <ol class="calc-steps">${x.task.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+          </details>`).join('')}
+        </div>
+      `, 'rechnen');
+      $('#again').addEventListener('click', () => { items = make(); idx = 0; draw(); });
+      window.scrollTo(0, 0);
+    }
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fallaufgaben
+  // ---------------------------------------------------------------------------
+  const FAELLE = (window.MFA_FAELLE || []).map((f) => {
+    f.stations.forEach((st) => st.questions.forEach((q) => { q.correct = [].concat(q.correct); }));
+    f.count = f.stations.reduce((n, st) => n + st.questions.length, 0);
+    return f;
+  });
+  const fallById = new Map(FAELLE.map((f) => [f.id, f]));
+
+  function viewFaelleHome() {
+    render(`
+      <h1>Fallaufgaben</h1>
+      <p class="lead">Durchgehende Patientenfälle wie in der praktischen Prüfung: Du begleitest einen Fall vom Empfang bis zur Abrechnung und beantwortest an jeder Station Fragen dazu.</p>
+      <div class="lf-grid">
+        ${FAELLE.map((f) => {
+          const st = S.faelle[f.id];
+          return `<a class="lf-card" href="#/faelle/${f.id}" style="--c:${f.color}">
+            <div class="lf-card-top"><span class="fall-lfs">${f.lfs.map((n) => { const lf = LF.find((x) => x.nr === n); return lf ? lfBadge(lf) : ''; }).join('')}</span><span class="lf-pct">${st ? st.best + '%' : ''}</span></div>
+            <h3>${esc(f.title)}</h3>
+            <p>${esc(f.short)}</p>
+            ${progressBar(st ? st.best : 0, f.color)}
+            <div class="lf-meta"><span>${icon.flag}${f.stations.length} Stationen</span><span>${icon.quiz}${f.count} Fragen</span>${st ? `<span>${st.attempts}× bearbeitet</span>` : ''}</div>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'faelle');
+  }
+
+  function viewFall(id) {
+    const f = fallById.get(id);
+    if (!f) return notFound();
+    const crumbItems = [['#/faelle', 'Fallaufgaben'], [null, f.title]];
+    let steps, idx, finished;
+    const reset = () => {
+      steps = f.stations.flatMap((st, si) => st.questions.map((q, qi) => ({ st, si, qi, q, order: shuffle(range(q.options.length)), sel: new Set(), checked: false })));
+      idx = -1;
+      finished = false;
+    };
+    reset();
+    const isRight = (it) => it.sel.size === it.q.correct.length && it.q.correct.every((c) => it.sel.has(c));
+    const letters = 'ABCDEFG';
+
+    function intro() {
+      render(`
+        ${crumbs(crumbItems)}
+        <section class="fall-intro panel">
+          <p class="eyebrow">Fallaufgabe · ${f.stations.length} Stationen · ${f.count} Fragen</p>
+          <h1>${esc(f.title)}</h1>
+          <p class="lead">${esc(f.intro)}</p>
+          <ol class="fall-stations">${f.stations.map((st) => `<li>${esc(st.title)}</li>`).join('')}</ol>
+          <button class="btn primary big" id="start" type="button">${icon.arrowR}Fall starten</button>
+        </section>
+      `, 'faelle');
+      $('#start').addEventListener('click', () => { idx = 0; draw(); });
+      $('#start').focus();
+    }
+
+    function draw() {
+      const it = steps[idx];
+      const q = it.q;
+      const multi = q.correct.length > 1;
+      render(`
+        ${crumbs(crumbItems)}
+        <div class="quiz">
+          <div class="fall-track" aria-label="Stationen">
+            ${f.stations.map((st, si) => `<span class="${si < it.si ? 'done' : si === it.si ? 'cur' : ''}">${si + 1}. ${esc(st.title)}</span>`).join('')}
+          </div>
+          ${progressBar(pct(steps.filter((x) => x.checked).length, steps.length), f.color)}
+          <div class="fall-situation">
+            <p class="eyebrow">Station ${it.si + 1}: ${esc(it.st.title)}</p>
+            <p>${esc(it.st.text)}</p>
+          </div>
+          <div class="question">
+            <p class="muted">Frage ${idx + 1} von ${steps.length}</p>
+            <h2>${esc(q.q)}</h2>
+            ${multi ? '<p class="hint">Mehrere Antworten sind richtig.</p>' : ''}
+            <div class="options" role="${multi ? 'group' : 'radiogroup'}">
+              ${it.order.map((oi, pos) => {
+                const selected = it.sel.has(oi);
+                let cls = selected ? 'selected' : '';
+                if (it.checked) { if (q.correct.includes(oi)) cls += ' correct'; else if (selected) cls += ' wrong'; }
+                return `<button type="button" class="option ${cls}" data-oi="${oi}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${selected}" ${it.checked ? 'disabled' : ''}>
+                  <span class="key">${letters[pos]}</span><span>${esc(q.options[oi])}</span>
+                  ${it.checked && q.correct.includes(oi) ? icon.check : ''}${it.checked && selected && !q.correct.includes(oi) ? icon.x : ''}
+                </button>`;
+              }).join('')}
+            </div>
+            ${it.checked ? `<div class="feedback ${isRight(it) ? 'ok' : 'bad'}"><strong>${isRight(it) ? 'Richtig!' : 'Leider falsch.'}</strong><p>${esc(q.explanation || '')}</p></div>` : ''}
+          </div>
+          <div class="quiz-actions">
+            <span></span>
+            ${it.checked
+              ? `<button class="btn primary" id="next" type="button">${idx < steps.length - 1 ? (steps[idx + 1].si !== it.si ? 'Nächste Station' : 'Nächste Frage') : 'Auswertung'}${icon.arrowR}</button>`
+              : `<button class="btn primary" id="check" type="button" ${it.sel.size ? '' : 'disabled'}>Antwort prüfen</button>`}
+          </div>
+          <p class="muted small center kbd-hint">Tastatur: A–D wählen · Enter prüfen/weiter</p>
+        </div>
+      `, 'faelle');
+      $$('.option', view).forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.oi))));
+      $('#check')?.addEventListener('click', check);
+      $('#next')?.addEventListener('click', next);
+    }
+    function select(oi) {
+      const it = steps[idx];
+      if (it.checked) return;
+      if (it.q.correct.length > 1) { it.sel.has(oi) ? it.sel.delete(oi) : it.sel.add(oi); } else it.sel = new Set([oi]);
+      draw();
+    }
+    function check() {
+      const it = steps[idx];
+      if (!it.sel.size) return;
+      it.checked = true;
+      draw();
+    }
+    function next() {
+      if (idx < steps.length - 1) { idx++; draw(); window.scrollTo(0, 0); } else result();
+    }
+    function result() {
+      finished = true;
+      const right = steps.filter(isRight).length;
+      const score = pct(right, steps.length);
+      const prev = S.faelle[f.id] || { best: 0, attempts: 0 };
+      S.faelle[f.id] = { best: Math.max(prev.best, score), last: score, attempts: prev.attempts + 1, at: Date.now() };
+      touchStreak();
+      save();
+      render(`
+        ${crumbs(crumbItems)}
+        <section class="result">
+          ${ring(score, 150, `${right} von ${steps.length}`)}
+          <div>
+            <p class="eyebrow">${esc(f.title)} – Auswertung</p>
+            <h1>${score >= 80 ? 'Fall sicher gelöst!' : score >= 50 ? 'Gut gemacht!' : 'Dranbleiben!'}</h1>
+            <p class="lead">${right} von ${steps.length} Fragen richtig beantwortet.</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">Fall wiederholen</button>
+              <a class="btn" href="#/faelle">Andere Fälle</a>
+            </div>
+          </div>
+        </section>
+        <h2 class="section-title">Ergebnis je Station</h2>
+        <div class="review">
+          ${f.stations.map((st, si) => {
+            const its = steps.filter((x) => x.si === si);
+            const ok = its.filter(isRight).length;
+            return `<details class="review-item ${ok === its.length ? 'ok' : 'bad'}" ${ok === its.length ? '' : 'open'}>
+              <summary><span class="mark">${ok === its.length ? icon.check : icon.x}</span><span>${si + 1}. ${esc(st.title)} – ${ok} von ${its.length} richtig</span></summary>
+              ${its.map((x) => `<p class="expl"><strong>${esc(x.q.q)}</strong><br>${isRight(x) ? '✓' : '✗'} Richtig: ${x.q.correct.map((c) => esc(x.q.options[c])).join(' · ')}<br>${esc(x.q.explanation || '')}</p>`).join('')}
+            </details>`;
+          }).join('')}
+        </div>
+      `, 'faelle');
+      $('#again').addEventListener('click', () => { reset(); intro(); });
+      window.scrollTo(0, 0);
+    }
+
+    const onKey = (e) => {
+      if (finished || idx < 0 || isTyping(e)) return;
+      const it = steps[idx];
+      const p = 'ABCDEFG'.indexOf(e.key.toUpperCase()) >= 0 ? 'ABCDEFG'.indexOf(e.key.toUpperCase()) : '1234567'.indexOf(e.key);
+      if (p >= 0 && p < it.order.length) { e.preventDefault(); select(it.order[p]); return; }
+      if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('button, a'))) { e.preventDefault(); it.checked ? next() : check(); }
+    };
+    document.addEventListener('keydown', onKey);
+    cleanup = () => document.removeEventListener('keydown', onKey);
+    intro();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Praktische Prüfung: Aufgabe durchspielen, Selbstcheck, Fachgespräch
+  // ---------------------------------------------------------------------------
+  const PRAXIS = (window.MFA_PRAXIS || []).map((a) => {
+    a.checklist.forEach((g) => { g.items = g.items.map((t) => (typeof t === 'string' ? { text: t.replace(/^!/, ''), crit: t.startsWith('!') } : t)); });
+    a.itemCount = a.checklist.reduce((n, g) => n + g.items.length, 0);
+    a.links = (a.links || []).map((k) => allLessons.find((l) => l.key === k)).filter(Boolean);
+    return a;
+  });
+  const praxisById = new Map(PRAXIS.map((a) => [a.id, a]));
+  const lfBadges = (nrs) => nrs.map((n) => { const lf = LF.find((x) => x.nr === n); return lf ? lfBadge(lf) : ''; }).join('');
+  const mmss = (s) => `${Math.floor(s / 60)}:${pad2(s % 60)}`;
+
+  function viewPraxisHome() {
+    render(`
+      <h1>Praktische Prüfung</h1>
+      <p class="lead">Typische Prüfungsaufgaben zum Durchspielen: Du liest die Situation, führst die Aufgabe laut sprechend durch, prüfst dich mit der Checkliste der Prüfer und übst danach das Fachgespräch.</p>
+      <div class="praxis-info">
+        <section class="panel">
+          <h2>So läuft die Prüfung ab</h2>
+          <ul>
+            <li>Du bearbeitest in <strong>höchstens 75 Minuten</strong> eine komplexe Prüfungsaufgabe – meist einen Patientenfall, den ein Prüfer oder eine Schauspielerin spielt.</li>
+            <li>Währenddessen führst du ein <strong>Fachgespräch von höchstens 15 Minuten</strong>: Die Prüfer fragen nach dem Warum, nach Alternativen und nach Hintergrundwissen.</li>
+            <li>Bewertet werden fachgerechtes Handeln, <strong>Hygiene</strong>, <strong>Kommunikation</strong> mit dem Patienten, Dokumentation und oft auch Abrechnung.</li>
+            <li>Liegst du in einem schriftlichen Prüfungsbereich knapp unter „ausreichend“, kann eine <strong>mündliche Ergänzungsprüfung</strong> (ca. 15 Minuten) den Ausschlag geben.</li>
+          </ul>
+          <p class="muted small">Grundlage ist die MFA-Ausbildungsverordnung. Ablauf, Hilfsmittel und Termine legt deine Ärztekammer fest – frag dort oder in der Berufsschule nach.</p>
+        </section>
+        <section class="panel">
+          <h2>So übst du hier</h2>
+          <ol>
+            <li><strong>Situation lesen</strong> und den Auftrag verstehen.</li>
+            <li><strong>Aufgabe durchspielen</strong> – laut sprechen, am besten mit echtem Material oder einer Übungspartnerin als Patientin. Die Uhr läuft mit.</li>
+            <li><strong>Selbstcheck</strong>: Hake ehrlich ab, was du getan und gesagt hast. Punkte mit <span class="pill bad">wichtig</span> sind besonders prüfungsrelevant.</li>
+            <li><strong>Fachgespräch</strong>: Antworte laut, decke dann die Musterantwort auf und bewerte dich.</li>
+          </ol>
+          <button class="btn primary" id="praxis-random" type="button">${icon.clock}Zufällige Aufgabe üben</button>
+        </section>
+      </div>
+      <h2 class="section-title">Prüfungsaufgaben</h2>
+      <div class="lf-grid">
+        ${PRAXIS.map((a) => {
+          const st = S.praxis[a.id];
+          return `<a class="lf-card" href="#/praxis/${a.id}" style="--c:${a.color}">
+            <div class="lf-card-top"><span class="fall-lfs">${lfBadges(a.lfs)}</span><span class="lf-pct">${st ? st.best + '%' : ''}</span></div>
+            <h3>${esc(a.title)}</h3>
+            <p>${esc(a.short)}</p>
+            ${progressBar(st ? st.best : 0, a.color)}
+            <div class="lf-meta"><span>${icon.clock}ca. ${a.minutes} Min.</span><span>${icon.check}${a.itemCount} Prüfpunkte</span><span>${icon.quiz}${a.gespraech.length} Fragen</span>${st ? `<span>${st.attempts}× geübt</span>` : ''}</div>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'praxis');
+    $('#praxis-random').addEventListener('click', () => {
+      // Bevorzugt Aufgaben, die noch nicht sicher sitzen
+      const pool = PRAXIS.filter((a) => (S.praxis[a.id]?.best || 0) < 80);
+      const list = pool.length ? pool : PRAXIS;
+      location.hash = '#/praxis/' + list[Math.floor(Math.random() * list.length)].id;
+    });
+  }
+
+  function viewPraxis(id) {
+    const a = praxisById.get(id);
+    if (!a) return notFound();
+    const crumbItems = [['#/praxis', 'Praktische Prüfung'], [null, a.title]];
+    const RATE = { yes: 1, part: 0.5, no: 0 };
+    let ticked, rated, qIdx, shown, t0, elapsed, timer;
+    const reset = () => { ticked = new Set(); rated = []; qIdx = 0; shown = false; t0 = 0; elapsed = 0; };
+    const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
+    reset();
+    cleanup = stopTimer;
+
+    const situationHtml = () => `
+      <div class="fall-situation"><p class="eyebrow">Situation</p><p>${esc(a.situation)}</p></div>
+      <div class="praxis-auftrag"><p class="eyebrow">Ihr Auftrag</p><ol>${a.auftrag.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+    const steps = (cur) => `<div class="fall-track" aria-label="Ablauf">${['Aufgabe', 'Durchführung', 'Selbstcheck', 'Fachgespräch', 'Auswertung'].map((s, i) => `<span class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i + 1}. ${s}</span>`).join('')}</div>`;
+
+    function intro() {
+      stopTimer();
+      const st = S.praxis[a.id];
+      render(`
+        ${crumbs(crumbItems)}
+        ${steps(0)}
+        <section class="panel">
+          <p class="eyebrow">Prüfungsaufgabe · ca. ${a.minutes} Minuten · ${a.itemCount} Prüfpunkte</p>
+          <h1>${esc(a.title)}</h1>
+          <p><span class="fall-lfs">${lfBadges(a.lfs)}</span></p>
+          ${situationHtml()}
+          ${st ? `<p class="muted small">Zuletzt ${st.last} %, bestes Ergebnis ${st.best} % (${st.attempts}× geübt)</p>` : ''}
+          <div class="hero-actions">
+            <button class="btn primary big" id="start" type="button">${icon.clock}Aufgabe starten</button>
+            <button class="btn ghost" id="skip" type="button">Nur Fachgespräch üben</button>
+          </div>
+        </section>
+      `, 'praxis');
+      $('#start').addEventListener('click', run);
+      $('#skip').addEventListener('click', () => { qIdx = 0; shown = false; talk(true); });
+      $('#start').focus();
+    }
+
+    function run() {
+      t0 = Date.now();
+      render(`
+        ${crumbs(crumbItems)}
+        ${steps(1)}
+        <section class="panel">
+          <div class="praxis-timer-row">
+            <h1>${esc(a.title)}</h1>
+            <div class="praxis-timer" id="timer" aria-live="off"><span id="tval">0:00</span><small>Ziel: ${a.minutes}:00</small></div>
+          </div>
+          ${situationHtml()}
+          <div class="merke"><strong>Jetzt durchführen:</strong> Spiel die Aufgabe vollständig durch – mit Material oder pantomimisch. Sprich laut, was du tust und <em>warum</em>, so wie vor den Prüfern. Vergiss den Patienten nicht: begrüßen, erklären, nach dem Befinden fragen.</div>
+          <div class="hero-actions">
+            <button class="btn primary" id="done" type="button">${icon.check}Fertig – zum Selbstcheck</button>
+            <button class="btn ghost" id="back" type="button">Abbrechen</button>
+          </div>
+        </section>
+      `, 'praxis');
+      const tick = () => {
+        elapsed = Math.round((Date.now() - t0) / 1000);
+        const el = $('#tval');
+        if (!el) return stopTimer();
+        el.textContent = mmss(elapsed);
+        $('#timer').classList.toggle('over', elapsed > a.minutes * 60);
+      };
+      stopTimer();
+      timer = setInterval(tick, 1000);
+      $('#done').addEventListener('click', () => { tick(); stopTimer(); check(); });
+      $('#back').addEventListener('click', () => { reset(); intro(); });
+      $('#done').focus();
+    }
+
+    function check() {
+      let n = 0;
+      render(`
+        ${crumbs(crumbItems)}
+        ${steps(2)}
+        <section class="panel">
+          <p class="eyebrow">Selbstcheck${elapsed ? ` · deine Zeit: ${mmss(elapsed)} Min.` : ''}</p>
+          <h1>Was hast du getan und gesagt?</h1>
+          <p class="muted">Hake nur ab, was du wirklich gemacht bzw. laut genannt hast – so wie ein Prüfer, der zusieht.</p>
+          ${a.checklist.map((g) => `
+            <fieldset class="praxis-group">
+              <legend>${esc(g.title)}</legend>
+              ${g.items.map((it) => { const i = n++; return `<label class="praxis-item ${ticked.has(i) ? 'on' : ''}"><input type="checkbox" data-i="${i}" ${ticked.has(i) ? 'checked' : ''}><span>${esc(it.text)}</span>${it.crit ? '<span class="pill bad">wichtig</span>' : ''}</label>`; }).join('')}
+            </fieldset>`).join('')}
+          <div class="quiz-actions">
+            <span class="muted" id="tick-count">${ticked.size} von ${a.itemCount} abgehakt</span>
+            <button class="btn primary" id="to-talk" type="button">Weiter zum Fachgespräch${icon.arrowR}</button>
+          </div>
+        </section>
+      `, 'praxis');
+      $$('.praxis-item input', view).forEach((cb) => cb.addEventListener('change', () => {
+        const i = Number(cb.dataset.i);
+        cb.checked ? ticked.add(i) : ticked.delete(i);
+        cb.closest('.praxis-item').classList.toggle('on', cb.checked);
+        $('#tick-count').textContent = `${ticked.size} von ${a.itemCount} abgehakt`;
+      }));
+      $('#to-talk').addEventListener('click', () => { qIdx = 0; shown = false; talk(false); window.scrollTo(0, 0); });
+      window.scrollTo(0, 0);
+    }
+
+    let talkOnly = false;
+    function talk(only) {
+      talkOnly = only;
+      const g = a.gespraech[qIdx];
+      render(`
+        ${crumbs(crumbItems)}
+        ${steps(3)}
+        <section class="panel praxis-talk">
+          <p class="eyebrow">Fachgespräch · Frage ${qIdx + 1} von ${a.gespraech.length}</p>
+          ${progressBar(pct(qIdx, a.gespraech.length), a.color)}
+          <h2>${esc(g.q)}</h2>
+          ${shown
+            ? `<div class="feedback ok"><strong>Musterantwort</strong><p>${esc(g.a)}</p></div>
+               <p class="muted">Wie gut war deine Antwort?</p>
+               <div class="praxis-rate">
+                 <button class="btn" data-r="yes" type="button">${icon.check}Gewusst</button>
+                 <button class="btn" data-r="part" type="button">Teilweise</button>
+                 <button class="btn" data-r="no" type="button">${icon.x}Nicht gewusst</button>
+               </div>`
+            : `<p class="muted">Antworte laut und vollständig – so, als säßen die Prüfer vor dir. Dann deck die Musterantwort auf.</p>
+               <button class="btn primary" id="reveal" type="button">Musterantwort zeigen</button>`}
+        </section>
+      `, 'praxis');
+      $('#reveal')?.addEventListener('click', () => { shown = true; talk(talkOnly); $('[data-r="yes"]')?.focus(); });
+      $$('[data-r]', view).forEach((b) => b.addEventListener('click', () => {
+        rated[qIdx] = b.dataset.r;
+        shown = false;
+        if (qIdx < a.gespraech.length - 1) { qIdx++; talk(talkOnly); } else result();
+      }));
+      if (!shown) $('#reveal').focus();
+    }
+
+    function result() {
+      const handMax = talkOnly ? 0 : a.itemCount;
+      const hand = talkOnly ? 0 : ticked.size;
+      const talkPts = rated.reduce((s, r) => s + RATE[r], 0);
+      const score = pct(hand + talkPts, handMax + a.gespraech.length);
+      const items = a.checklist.flatMap((g) => g.items.map((it) => ({ ...it, group: g.title })));
+      const missed = talkOnly ? [] : items.filter((_, i) => !ticked.has(i));
+      const critMissed = missed.filter((it) => it.crit);
+      if (!talkOnly) {
+        const prev = S.praxis[a.id] || { best: 0, attempts: 0 };
+        S.praxis[a.id] = { best: Math.max(prev.best, score), last: score, attempts: prev.attempts + 1, at: Date.now(), time: elapsed };
+      }
+      touchStreak();
+      save();
+      const verdict = critMissed.length ? 'Achtung bei den wichtigen Punkten!' : score >= 85 ? 'Prüfungsreif!' : score >= 60 ? 'Gute Basis!' : 'Weiter üben!';
+      const groups = [...new Set(missed.map((m) => m.group))];
+      render(`
+        ${crumbs(crumbItems)}
+        ${steps(4)}
+        <section class="result">
+          ${ring(score, 150, talkOnly ? 'Fachgespräch' : 'Gesamt')}
+          <div>
+            <p class="eyebrow">${esc(a.title)} – Auswertung</p>
+            <h1>${verdict}</h1>
+            <p class="lead">${talkOnly ? '' : `Durchführung: ${hand} von ${handMax} Prüfpunkten${elapsed ? ` in ${mmss(elapsed)} Min. (Ziel ${a.minutes} Min.)` : ''}. `}Fachgespräch: ${num1(talkPts)} von ${a.gespraech.length} Punkten.</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">Nochmal üben</button>
+              <a class="btn" href="#/praxis">Andere Aufgabe</a>
+            </div>
+          </div>
+        </section>
+        ${critMissed.length ? `<div class="praxis-crit"><strong>Wichtige Punkte vergessen:</strong><ul>${critMissed.map((m) => `<li>${esc(m.text)}</li>`).join('')}</ul><p>Solche Punkte (Hygiene, Sicherheit, Patientenidentität) fallen in der Prüfung besonders ins Gewicht.</p></div>` : ''}
+        ${missed.length ? `<h2 class="section-title">Das hat gefehlt</h2><div class="review">${groups.map((gr) => `<details class="review-item bad" open><summary><span class="mark">${icon.x}</span><span>${esc(gr)}</span></summary><ul>${missed.filter((m) => m.group === gr).map((m) => `<li>${esc(m.text)}${m.crit ? ' <span class="pill bad">wichtig</span>' : ''}</li>`).join('')}</ul></details>`).join('')}</div>` : (talkOnly ? '' : '<p class="muted">Du hast alle Prüfpunkte abgehakt – stark!</p>')}
+        <h2 class="section-title">Fachgespräch</h2>
+        <div class="review">
+          ${a.gespraech.map((g, i) => `<details class="review-item ${rated[i] === 'yes' ? 'ok' : 'bad'}" ${rated[i] === 'yes' ? '' : 'open'}>
+            <summary><span class="mark">${rated[i] === 'yes' ? icon.check : icon.x}</span><span>${esc(g.q)} <em class="muted">(${{ yes: 'gewusst', part: 'teilweise', no: 'nicht gewusst' }[rated[i]]})</em></span></summary>
+            <p class="expl">${esc(g.a)}</p>
+          </details>`).join('')}
+        </div>
+        <h2 class="section-title">Typische Fehler in der Prüfung</h2>
+        <ul class="praxis-fehler">${a.fehler.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+        ${a.links.length ? `<h2 class="section-title">Zum Nachlesen</h2><ul class="results">${a.links.map((l) => `<li><a href="#/lf/${l.lf.id}/${l.id}">${lfBadge(l.lf)}<strong>${esc(l.title)}</strong></a></li>`).join('')}</ul>` : ''}
+      `, 'praxis');
+      $('#again').addEventListener('click', () => { reset(); intro(); });
+      window.scrollTo(0, 0);
+    }
+
+    intro();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lernplan bis zum Prüfungstermin
+  // ---------------------------------------------------------------------------
+  const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const keyToDate = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDaysD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const sameDay = (t, d) => dayKey(new Date(t)) === dayKey(d);
+  const REVIEW_CAL_DAYS = 14;
+
+  function planSchedule(plan, today = new Date(startOfDay())) {
+    const exam = keyToDate(plan.exam);
+    const days = [];
+    for (let d = today; d < exam; d = addDaysD(d, 1)) {
+      if (plan.weekdays.includes(d.getDay())) days.push(d);
+    }
+    // Schnappschuss der ungelesenen Lektionen zu Tagesbeginn, damit „Heute" stabil bleibt
+    const tk = dayKey(today);
+    if (!plan.snap || plan.snap.day !== tk) {
+      plan.snap = { day: tk, unread: allLessons.filter((l) => !S.read[l.key]).map((l) => l.key) };
+      save();
+    }
+    const unread = plan.snap.unread.map((k) => allLessons.find((l) => l.key === k)).filter(Boolean);
+
+    // Wiederholungsphase: Lerntage in den letzten 14 Kalendertagen
+    const reviewStart = addDaysD(exam, -REVIEW_CAL_DAYS);
+    let reviewDays = days.filter((d) => d >= reviewStart);
+    // Bei knapper Zeit höchstens 30 % der Lerntage zum Wiederholen, damit genug Zeit für neuen Stoff bleibt
+    if (unread.length) reviewDays = reviewDays.slice(Math.max(0, reviewDays.length - Math.floor(days.length * 0.3)));
+    let learnDays = days.filter((d) => !reviewDays.includes(d));
+    if (!unread.length) { reviewDays = days; learnDays = []; }
+    if (unread.length && !learnDays.length && days.length) { learnDays = days; reviewDays = []; }
+
+    const out = new Map(days.map((d) => [dayKey(d), { date: d, phase: reviewDays.includes(d) ? 'review' : 'learn', tasks: [] }]));
+    const add = (d, task) => out.get(dayKey(d)).tasks.push(task);
+
+    // Lektionen gleichmäßig verteilen, Quiz und Karten nach Abschluss eines Lernfelds
+    const n = unread.length;
+    learnDays.forEach((d, i) => {
+      const from = Math.floor((i * n) / learnDays.length);
+      const to = Math.floor(((i + 1) * n) / learnDays.length);
+      const chunk = unread.slice(from, to);
+      chunk.forEach((l) => add(d, { key: 'read:' + l.key, type: 'read', title: l.title, sub: `LF ${l.lf.nr} · ca. ${l.minutes} Min.`, href: `#/lf/${l.lf.id}/${l.id}`, done: !!S.read[l.key], auto: true }));
+      const finished = [...new Set(chunk.map((l) => l.lf))].filter((lf) => !unread.slice(to).some((l) => l.lf === lf));
+      finished.forEach((lf) => {
+        add(d, { key: 'quiz:' + lf.id, type: 'quiz', title: `Quiz LF ${lf.nr}: ${lf.short}`, sub: `${lf.quiz.length} Fragen`, href: `#/quiz/${lf.id}`, done: !!(S.quiz[lf.id]?.at && sameDay(S.quiz[lf.id].at, d)), auto: true });
+        add(d, { key: 'cards:' + lf.id, type: 'cards', title: `Karteikarten LF ${lf.nr} lernen`, sub: `${lf.cards.length} Karten`, href: `#/karten/${lf.id}`, auto: false });
+      });
+    });
+    // Wöchentliche Zusatzaufgaben in der Lernphase: abwechselnd Rechentrainer und Fallaufgabe
+    let wk = 0;
+    learnDays.forEach((d, i) => {
+      const next = learnDays[i + 1];
+      const monday = (x) => dayKey(addDaysD(x, -((x.getDay() + 6) % 7)));
+      const lastOfWeek = !next || monday(next) !== monday(d);
+      if (!lastOfWeek) return;
+      if (wk % 2 === 0) add(d, { key: 'calc', type: 'calc', title: 'Rechentrainer: ein gemischter Durchgang', sub: '10 Aufgaben', href: '#/rechnen/mix', auto: false });
+      else { const f = FAELLE[Math.floor(wk / 2) % Math.max(1, FAELLE.length)]; if (f) add(d, { key: 'fall:' + f.id, type: 'fall', title: `Fallaufgabe: ${f.title}`, sub: `${f.count} Fragen`, href: `#/faelle/${f.id}`, auto: false }); }
+      wk++;
+    });
+    // Wiederholungsphase
+    const weakFaelle = FAELLE.filter((f) => (S.faelle[f.id]?.best || 0) < 80);
+    const weakPraxis = PRAXIS.filter((p) => (S.praxis[p.id]?.best || 0) < 80);
+    reviewDays.forEach((d, i) => {
+      const last = i === reviewDays.length - 1 && reviewDays.length > 1;
+      if (last) { add(d, { key: 'light', type: 'light', title: 'Nur noch leicht wiederholen: fällige Karteikarten, Merke-Kästen überfliegen', sub: 'Früh schlafen gehen – morgen ist Prüfung!', href: '#/karten/faellig', auto: false }); return; }
+      if (i % 3 === 0) add(d, { key: 'exam', type: 'exam', title: 'Prüfungssimulation (45 Minuten)', sub: '30 Fragen aus allen Lernfeldern', href: '#/pruefung', done: S.exams.some((e) => sameDay(e.at, d)), auto: true });
+      if (i % 3 === 1) { const f = weakFaelle[Math.floor(i / 3) % Math.max(1, weakFaelle.length)] || FAELLE[i % FAELLE.length]; if (f) add(d, { key: 'fall:' + f.id, type: 'fall', title: `Fallaufgabe: ${f.title}`, sub: `${f.count} Fragen`, href: `#/faelle/${f.id}`, auto: false }); add(d, { key: 'calc', type: 'calc', title: 'Rechentrainer: ein gemischter Durchgang', sub: '10 Aufgaben', href: '#/rechnen/mix', auto: false }); }
+      if (i % 3 === 2) { const lf = LF[Math.floor(i / 3) % LF.length]; add(d, { key: 'quiz:' + lf.id, type: 'quiz', title: `Wiederholungsquiz LF ${lf.nr}: ${lf.short}`, sub: 'Schwächen auffrischen', href: `#/quiz/${lf.id}`, done: !!(S.quiz[lf.id]?.at && sameDay(S.quiz[lf.id].at, d)), auto: true }); const p = weakPraxis[Math.floor(i / 3) % Math.max(1, weakPraxis.length)] || PRAXIS[i % Math.max(1, PRAXIS.length)]; if (p) add(d, { key: 'praxis:' + p.id, type: 'praxis', title: `Praktische Prüfung: ${p.title}`, sub: `ca. ${p.minutes} Min. mit Fachgespräch`, href: `#/praxis/${p.id}`, done: !!(S.praxis[p.id]?.at && sameDay(S.praxis[p.id].at, d)), auto: true }); }
+      add(d, { key: 'wrong', type: 'wrong', title: 'Fehlerkorb wiederholen', sub: 'falsch beantwortete Fragen', href: '#/fehler', auto: false });
+    });
+    // Jeden Lerntag: fällige Karteikarten
+    days.forEach((d) => { const o = out.get(dayKey(d)); if (!o.tasks.some((t) => t.type === 'light')) o.tasks.push({ key: 'due', type: 'due', title: 'Fällige Karteikarten wiederholen', sub: 'Lernkartei', href: '#/karten/faellig', auto: false }); });
+    // Abhakstatus für manuelle Aufgaben
+    const done = plan.done || {};
+    out.forEach((o, k) => o.tasks.forEach((t) => { if (!t.auto) t.done = !!done[k + '|' + t.key]; }));
+    return { exam, days, learnDays, reviewDays, unread, perDay: learnDays.length ? n / learnDays.length : 0, byDay: out };
+  }
+
+  function planTaskHtml(t, k, small = false) {
+    const ic = { read: icon.book, quiz: icon.quiz, cards: icon.cards, due: icon.cards, exam: icon.flag, calc: icon.calc, fall: icon.flag, praxis: icon.clock, wrong: icon.x, light: icon.check }[t.type] || icon.check;
+    return `<li class="ptask ${t.done ? 'done' : ''}">
+      ${t.auto
+        ? `<span class="pcheck ${t.done ? 'on' : ''}" title="Wird automatisch abgehakt">${t.done ? icon.check : ''}</span>`
+        : `<button type="button" class="pcheck ${t.done ? 'on' : ''}" data-done="${esc(k + '|' + t.key)}" aria-pressed="${t.done}" aria-label="Als erledigt markieren">${t.done ? icon.check : ''}</button>`}
+      <a href="${t.href}" class="ptask-body">${small ? '' : `<span class="pic">${ic}</span>`}<span><strong>${esc(t.title)}</strong>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</span></a>
+    </li>`;
+  }
+
+  function bindPlanChecks(root = view) {
+    $$('[data-done]', root).forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      S.plan.done = S.plan.done || {};
+      const k = b.dataset.done;
+      if (S.plan.done[k]) delete S.plan.done[k]; else { S.plan.done[k] = true; touchStreak(); }
+      save();
+      route();
+    }));
+  }
+
+  function fmtDay(d) { return `${WEEKDAYS_LONG[d.getDay()]}, ${fmtDate(d.getTime())}`; }
+
+  function planForm() {
+    const p = S.plan || { exam: '', weekdays: [1, 2, 3, 4, 5] };
+    const minDate = dayKey(addDaysD(new Date(startOfDay()), 1));
+    render(`
+      ${crumbs([['#/lernplan', 'Lernplan'], [null, S.plan ? 'Plan ändern' : 'Plan anlegen']])}
+      <h1>${S.plan ? 'Lernplan ändern' : 'Lernplan anlegen'}</h1>
+      <p class="lead">Gib deinen Prüfungstermin und deine Lerntage an. MediDesk verteilt alle noch nicht gelesenen Lektionen auf die Lerntage und plant die letzten zwei Wochen zum Wiederholen ein.</p>
+      <form class="panel plan-form" id="plan-form">
+        <label class="field"><span>Termin der schriftlichen Prüfung</span>
+          <input type="date" id="plan-exam" required min="${minDate}" value="${esc(p.exam)}"></label>
+        <fieldset class="field"><legend>An welchen Tagen lernst du?</legend>
+          <div class="wd-pick">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<label class="wd"><input type="checkbox" value="${w}" ${p.weekdays.includes(w) ? 'checked' : ''}><span>${WEEKDAYS[w]}</span></label>`).join('')}</div>
+        </fieldset>
+        <p class="calc-msg small" id="plan-msg" aria-live="polite"></p>
+        <div class="hero-actions">
+          <button class="btn primary" type="submit">${icon.check}Plan speichern</button>
+          ${S.plan ? `<a class="btn" href="#/lernplan">Abbrechen</a><button class="btn danger" id="plan-del" type="button">Plan löschen</button>` : ''}
+        </div>
+      </form>
+    `, 'lernplan');
+    $('#plan-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const exam = $('#plan-exam').value;
+      const weekdays = $$('.wd input:checked').map((i) => Number(i.value));
+      const msg = $('#plan-msg');
+      if (!exam || keyToDate(exam) <= new Date(startOfDay())) { msg.textContent = 'Bitte einen Prüfungstermin in der Zukunft wählen.'; return; }
+      if (!weekdays.length) { msg.textContent = 'Bitte mindestens einen Lerntag auswählen.'; return; }
+      S.plan = { exam, weekdays, created: Date.now(), done: S.plan?.done || {} };
+      save();
+      location.hash = '#/lernplan';
+      toast('Lernplan gespeichert.');
+    });
+    $('#plan-del')?.addEventListener('click', () => {
+      if (!confirm('Lernplan wirklich löschen? Dein Lernfortschritt bleibt erhalten.')) return;
+      S.plan = null;
+      save();
+      location.hash = '#/lernplan';
+    });
+  }
+
+  function viewPlan(sub) {
+    if (sub === 'bearbeiten' || !S.plan) {
+      if (!S.plan && sub !== 'bearbeiten') return planIntro();
+      return planForm();
+    }
+    const today = new Date(startOfDay());
+    const exam = keyToDate(S.plan.exam);
+    const daysLeft = Math.round((exam - today) / DAY);
+    if (daysLeft <= 0) {
+      render(`
+        <h1>Lernplan</h1>
+        <div class="empty">${icon.flag}<h2>${daysLeft === 0 ? 'Heute ist Prüfungstag – viel Erfolg!' : 'Dein Prüfungstermin ist vorbei.'}</h2>
+          <p>Prüfungstermin: ${fmtDate(exam.getTime())}</p>
+          <a class="btn primary" href="#/lernplan/bearbeiten">Neuen Termin eintragen</a></div>
+      `, 'lernplan');
+      return;
+    }
+    const P = planSchedule(S.plan, today);
+    const tk = dayKey(today);
+    const todayPlan = P.byDay.get(tk);
+    const readTotal = allLessons.filter((l) => S.read[l.key]).length;
+    // Rückstand: wurden die Lektionen der vergangenen Plan-Tage gelesen?
+    const behind = todayPlan ? todayPlan.tasks.filter((t) => t.type === 'read' && !t.done).length : 0;
+    const nextDays = [];
+    for (let i = 1; nextDays.length < 13 && i < daysLeft; i++) {
+      const d = addDaysD(today, i);
+      nextDays.push({ d, plan: P.byDay.get(dayKey(d)) });
+    }
+
+    render(`
+      <div class="plan-head">
+        <div>
+          <h1>Dein Lernplan</h1>
+          <p class="lead">Prüfung am <strong>${fmtDay(exam)}</strong> – noch <strong>${daysLeft} ${daysLeft === 1 ? 'Tag' : 'Tage'}</strong>.</p>
+        </div>
+        <a class="btn" href="#/lernplan/bearbeiten">Plan ändern</a>
+      </div>
+      <section class="stats">
+        <div class="stat"><span class="stat-v">${P.days.length}</span><span class="stat-l">${P.days.length === 1 ? 'Lerntag' : 'Lerntage'} bis zur Prüfung</span></div>
+        <div class="stat"><span class="stat-v">${readTotal}<small>/${allLessons.length}</small></span><span class="stat-l">Lektionen gelesen</span></div>
+        <div class="stat"><span class="stat-v">${P.unread.length ? num1(P.perDay) : '–'}</span><span class="stat-l">Lektionen pro Lerntag</span></div>
+        <div class="stat"><span class="stat-v">${P.reviewDays.length}</span><span class="stat-l">${P.reviewDays.length === 1 ? 'Wiederholungstag' : 'Wiederholungstage'}</span></div>
+      </section>
+      ${P.unread.length && P.perDay > 3 ? `<div class="achtung plan-note"><strong>Viel Stoff für wenig Zeit:</strong> Im Schnitt ${num1(P.perDay)} Lektionen pro Lerntag. Wähle mehr Lerntage, wenn möglich.</div>` : ''}
+      ${!P.days.length ? '<div class="info plan-note">Bis zur Prüfung liegt kein Lerntag mehr. Unter „Plan ändern" kannst du weitere Wochentage auswählen.</div>' : ''}
+
+      <h2 class="section-title">Heute · ${fmtDay(today)} ${todayPlan ? `<span class="pill ${todayPlan.phase === 'review' ? 'warn' : 'ok'}">${todayPlan.phase === 'review' ? 'Wiederholungsphase' : 'Lernphase'}</span>` : ''}</h2>
+      ${todayPlan
+        ? `<ul class="ptasks panel">${todayPlan.tasks.map((t) => planTaskHtml(t, tk)).join('')}</ul>
+           <p class="muted small">${todayPlan.tasks.filter((t) => t.done).length} von ${todayPlan.tasks.length} Aufgaben erledigt. Lektionen, Quiz und Prüfungssimulation werden automatisch abgehakt, den Rest hakst du selbst ab.${behind ? ' Was heute liegen bleibt, verteilt der Plan morgen neu.' : ''}</p>`
+        : '<div class="panel muted">Heute ist kein Lerntag. Gönn dir eine Pause – oder wiederhole freiwillig ein paar fällige Karteikarten.</div>'}
+
+      <h2 class="section-title">Die nächsten Tage</h2>
+      <div class="plan-days">
+        ${nextDays.map(({ d, plan }) => `
+          <div class="pday ${plan ? plan.phase : 'free'}">
+            <div class="pday-h"><strong>${WEEKDAYS[d.getDay()]} ${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.</strong>${plan ? `<span class="pill ${plan.phase === 'review' ? 'warn' : ''}">${plan.phase === 'review' ? 'Wiederholen' : 'Lernen'}</span>` : '<span class="muted small">frei</span>'}</div>
+            ${plan ? `<ul>${plan.tasks.filter((t) => t.type !== 'due').map((t) => `<li><a href="${t.href}">${esc(t.title)}</a></li>`).join('') || '<li class="muted">Karteikarten wiederholen</li>'}</ul>` : ''}
+          </div>`).join('')}
+      </div>
+      ${daysLeft > 14 ? `<p class="muted small">Ab ${fmtDay(addDaysD(exam, -REVIEW_CAL_DAYS))} beginnt die Wiederholungsphase mit Prüfungssimulationen, Fallaufgaben, praktischen Prüfungsaufgaben, Rechentrainer und Fehlerkorb.</p>` : ''}
+    `, 'lernplan');
+    bindPlanChecks();
+  }
+
+  function planIntro() {
+    render(`
+      <h1>Lernplan</h1>
+      <p class="lead">Lege deinen Prüfungstermin fest – MediDesk erstellt daraus einen Plan für jeden Lerntag.</p>
+      <div class="exam-start">
+        <div class="panel">
+          <h3>So funktioniert der Plan</h3>
+          <ul class="checklist">
+            <li>${icon.check}Alle ungelesenen Lektionen werden gleichmäßig auf deine Lerntage verteilt</li>
+            <li>${icon.check}Nach jedem Lernfeld: Quiz und Karteikarten</li>
+            <li>${icon.check}Jede Woche abwechselnd Rechentrainer und Fallaufgabe</li>
+            <li>${icon.check}Die letzten zwei Wochen: Prüfungssimulationen, Fehlerkorb und Wiederholung</li>
+            <li>${icon.check}Bleibt etwas liegen, passt sich der Plan am nächsten Tag automatisch an</li>
+          </ul>
+          <a class="btn primary big" href="#/lernplan/bearbeiten">${icon.clock}Lernplan anlegen</a>
+        </div>
+      </div>
+    `, 'lernplan');
+  }
+
+  function homePlanBox() {
+    if (!S.plan) return `<a class="plan-cta panel" href="#/lernplan">${icon.clock}<span><strong>Lernplan anlegen</strong><small>Prüfungstermin eintragen und jeden Tag wissen, was dran ist</small></span>${icon.arrowR}</a>`;
+    const today = new Date(startOfDay());
+    const exam = keyToDate(S.plan.exam);
+    const daysLeft = Math.round((exam - today) / DAY);
+    if (daysLeft <= 0) return `<a class="plan-cta panel" href="#/lernplan">${icon.flag}<span><strong>${daysLeft === 0 ? 'Heute ist Prüfungstag – viel Erfolg!' : 'Prüfungstermin vorbei'}</strong><small>Lernplan öffnen</small></span>${icon.arrowR}</a>`;
+    const P = planSchedule(S.plan, today);
+    const tk = dayKey(today);
+    const tp = P.byDay.get(tk);
+    return `<section class="panel plan-today">
+      <div class="plan-today-h"><h2>Heute im Lernplan</h2><a href="#/lernplan" class="muted small">Noch ${daysLeft} ${daysLeft === 1 ? 'Tag' : 'Tage'} bis zur Prüfung ${icon.arrowR}</a></div>
+      ${tp ? `<ul class="ptasks">${tp.tasks.slice(0, 5).map((t) => planTaskHtml(t, tk, true)).join('')}</ul>${tp.tasks.length > 5 ? `<a class="muted small" href="#/lernplan">+ ${tp.tasks.length - 5} weitere Aufgaben</a>` : ''}`
+        : '<p class="muted">Heute ist kein Lerntag laut Plan.</p>'}
+    </section>`;
+  }
+  const num1 = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+
+  function notFound() {
+    render(`<div class="empty"><p>Diese Seite gibt es nicht.</p><a class="btn" href="#/">Zur Übersicht</a></div>`, '');
+  }
+
+  function toast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2500);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Router
+  // ---------------------------------------------------------------------------
+  const routes = [
+    [/^#?\/?$/, viewHome],
+    [/^#\/lernfelder$/, viewLernfelder],
+    [/^#\/lf\/([\w-]+)$/, viewLF],
+    [/^#\/lf\/([\w-]+)\/([\w-]+)$/, viewLesson],
+    [/^#\/quiz\/([\w-]+)$/, viewQuiz],
+    [/^#\/karten$/, viewCardsHome],
+    [/^#\/karten\/([\w-]+)$/, viewCardsSession],
+    [/^#\/pruefung$/, viewExamHome],
+    [/^#\/pruefung\/start$/, viewExamRun],
+    [/^#\/fehler$/, viewWrong],
+    [/^#\/fehler\/start$/, viewWrongRun],
+    [/^#\/lernplan$/, () => viewPlan()],
+    [/^#\/lernplan\/(bearbeiten)$/, viewPlan],
+    [/^#\/faelle$/, viewFaelleHome],
+    [/^#\/faelle\/([\w-]+)$/, viewFall],
+    [/^#\/praxis$/, viewPraxisHome],
+    [/^#\/praxis\/([\w-]+)$/, viewPraxis],
+    [/^#\/rechnen$/, viewCalcHome],
+    [/^#\/rechnen\/([\w-]+)$/, viewCalcRun],
+    [/^#\/glossar$/, viewGlossary],
+    [/^#\/suche\/(.*)$/, (q) => viewSearch(decodeURIComponent(q))],
+    [/^#\/fortschritt$/, viewProgress]
+  ];
+
+  function route() {
+    if (cleanup) { cleanup(); cleanup = null; }
+    const hash = location.hash || '#/';
+    for (const [re, fn] of routes) {
+      const m = hash.match(re);
+      if (m) { fn(...m.slice(1)); view.focus({ preventScroll: true }); return; }
+    }
+    notFound();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Globale Bedienelemente
+  // ---------------------------------------------------------------------------
+  const sidebar = $('#sidebar');
+  const scrim = $('#scrim');
+  const menuBtn = $('#menu-btn');
+  function openMenu() { sidebar.classList.add('open'); scrim.hidden = false; menuBtn.setAttribute('aria-expanded', 'true'); }
+  function closeMenu() { sidebar.classList.remove('open'); scrim.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+  menuBtn.addEventListener('click', () => (sidebar.classList.contains('open') ? closeMenu() : openMenu()));
+  scrim.addEventListener('click', closeMenu);
+
+  function applyTheme() {
+    const t = S.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = t;
+    const lbl = $('#theme-toggle span');
+    if (lbl) lbl.textContent = t === 'dark' ? 'Helles Design' : 'Dunkles Design';
+  }
+  $('#theme-toggle').addEventListener('click', () => {
+    S.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    save();
+    applyTheme();
+  });
+
+  const search = $('#search');
+  let searchTimer;
+  search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const v = search.value.trim();
+      if (!v) { if (location.hash.startsWith('#/suche/')) history.back(); return; }
+      const target = '#/suche/' + encodeURIComponent(v);
+      if (location.hash.startsWith('#/suche/')) { history.replaceState(null, '', target); route(); }
+      else location.hash = target;
+    }, 200);
+  });
+  $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); search.blur(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !isTyping(e)) { e.preventDefault(); search.focus(); }
+    if (e.key === 'Escape') closeMenu();
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (!location.hash.startsWith('#/suche/')) search.value = '';
+    route();
+  });
+
+  // Offline-Fähigkeit, wenn über http(s) ausgeliefert
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  applyTheme();
+  updateBadges();
+  route();
+})();
