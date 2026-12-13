@@ -10,6 +10,7 @@ Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelde
 - **Prüfungssimulation**: 30 gemischte Fragen aus allen Lernfeldern, 45 Minuten, Note nach dem 100-Punkte-Schlüssel
 - **Lernplan**: Prüfungstermin und Lerntage eintragen – die App verteilt alle offenen Lektionen, plant Quiz, Karteikarten, Rechentrainer und Fallaufgaben ein und reserviert die letzten zwei Wochen für Wiederholung und Prüfungssimulationen
 - **Fallaufgaben**: 6 durchgehende Patientenfälle (42 Fragen) vom Empfang bis zur Abrechnung, wie in der praktischen Prüfung
+- **Freitextaufgaben**: 38 ungebundene Aufgaben wie in der schriftlichen Prüfung („Nennen Sie …“) – Antwort schreiben, Erwartungshorizont abhaken, die App schlägt Häkchen anhand der eigenen Stichwörter vor
 - **Praktische Prüfung**: 10 Prüfungsaufgaben (z. B. Blutentnahme, EKG, Impfung, Reanimation, Instrumentenaufbereitung) zum Durchspielen mit mitlaufender Uhr, Selbstcheck nach Prüfer-Checkliste (156 Prüfpunkte, wichtige Punkte markiert) und Fachgespräch-Training (50 Fragen mit Musterantwort)
 - **Rechentrainer**: 11 Aufgabentypen mit immer neuen Zahlen (Zuzahlung, Belastungsgrenze, Bezugspreis, Meldebestand, BMI, Schockindex, GOÄ, Entbindungstermin, Verjährung, Kündigungsfristen, Dosierung) samt Rechenweg
 - **Fehlerkorb**: falsch beantwortete Fragen gezielt wiederholen
@@ -61,6 +62,7 @@ Updates: Änderungen committen, `CACHE` in `sw.js` erhöhen und `git push`. Inst
 Jedes Lernfeld liegt in einer eigenen Datei unter `js/data/lfXX.js`:
 
 - Kurzquiz-Fragen stehen in `js/data/kurzquiz.js`, Schlüssel `lf-id/lektion-id`
+- Freitextaufgaben stehen in `js/data/freitext.js` (`need` = verlangte Anzahl, `keys` = Erwartungspunkte mit Stichwörtern)
 - Praktische Prüfungsaufgaben stehen in `js/data/praxis.js`; Checklisten-Punkte mit führendem `!` gelten als besonders wichtig
 - `lessons`: Lektionen mit HTML-Inhalt (Kästen: `<div class="merke">`, `<div class="info">`, `<div class="achtung">`)
 - `cards`: Karteikarten `{ q, a }`

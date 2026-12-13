@@ -69,7 +69,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 } });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 } });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -223,6 +223,7 @@
         <a class="quick-card" href="#/karten"><span class="qi" style="--c:#7c3aed">${icon.cards}</span><span><strong>Karteikarten</strong><small>Wiederholen mit dem Lernkartei-Prinzip</small></span></a>
         <a class="quick-card" href="#/faelle"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Fallaufgaben</strong><small>Patientenfälle vom Empfang bis zur Abrechnung</small></span></a>
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
+        <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
         <a class="quick-card" href="#/glossar"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Fachsprache</strong><small>${glossary.length} medizinische Begriffe</small></span></a>
       </section>
@@ -664,6 +665,7 @@
           </tbody></table>` : '<p class="muted">Noch keine Prüfung absolviert.</p>'}
         </div>
       </div>
+      <a class="plan-cta panel" href="#/freitext">${icon.book}<span><strong>Freitextaufgaben üben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren: „Nennen Sie …“, „Beschreiben Sie …“</small></span>${icon.arrowR}</a>
     `, 'pruefung');
   }
 
@@ -1562,6 +1564,178 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
+  // ---------------------------------------------------------------------------
+  const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
+  const FREI = (window.MFA_FREITEXT || []).map((t) => ({ ...t, id: 'ft-' + hashStr(t.q), lfObj: LF.find((x) => x.nr === t.lf) })).filter((t) => t.lfObj);
+  const FREI_SIZE = 6;
+  // Stichwort-Vorschlag: kurze Stichwörter (bis 3 Zeichen) nur als ganzes Wort, längere als Wortteil bzw. Muster
+  function freiHit(text, kws) {
+    const t = ' ' + text.toLowerCase().replace(/\s+/g, ' ') + ' ';
+    return kws.split('|').some((k) => {
+      if (k.length <= 3) return new RegExp(`(^|[^a-zäöüß0-9])${k.replace(/[.*+?^${}()[\]\\]/g, '\\$&')}([^a-zäöüß0-9]|$)`).test(t);
+      try { return new RegExp(k).test(t); } catch (e) { return t.includes(k); }
+    });
+  }
+  const freiScore = (t, ticked) => Math.min(ticked, t.need) / t.need;
+
+  function viewFreiHome() {
+    const done = FREI.filter((t) => S.frei[t.id]);
+    const avg = done.length ? Math.round(done.reduce((s, t) => s + S.frei[t.id].best, 0) / done.length) : null;
+    render(`
+      ${crumbs([['#/pruefung', 'Prüfungssimulation'], [null, 'Freitextaufgaben']])}
+      <h1>Freitextaufgaben</h1>
+      <p class="lead">In der schriftlichen Prüfung gibt es neben Ankreuzfragen auch Aufgaben, bei denen du selbst formulierst: „Nennen Sie …“, „Beschreiben Sie …“, „Erklären Sie …“. Hier übst du genau das.</p>
+      <div class="exam-start">
+        <div class="panel">
+          <h3>So funktioniert's</h3>
+          <ul class="checklist">
+            <li>${icon.check}Antwort in Stichpunkten aufschreiben – wie auf dem Prüfungsbogen</li>
+            <li>${icon.check}Danach den Erwartungshorizont abhaken: Welche Punkte hast du genannt?</li>
+            <li>${icon.check}Die App schlägt anhand deiner Stichwörter Häkchen vor – du entscheidest</li>
+            <li>${icon.check}Achte auf die verlangte Anzahl: Wer „vier“ nennen soll, bekommt für mehr keine Extrapunkte</li>
+          </ul>
+          <a class="btn primary big" href="#/freitext/mix">${icon.book}${FREI_SIZE} gemischte Aufgaben</a>
+        </div>
+        <div class="panel">
+          <h3>Dein Stand</h3>
+          <p>${done.length} von ${FREI.length} Aufgaben bearbeitet${avg != null ? `, im Schnitt ${avg} %` : ''}.</p>
+          ${progressBar(pct(done.length, FREI.length))}
+        </div>
+      </div>
+      <h2 class="section-title">Nach Lernfeld</h2>
+      <div class="lf-grid">
+        ${LF.map((lf) => {
+          const ts = FREI.filter((t) => t.lf === lf.nr);
+          if (!ts.length) return '';
+          const d = ts.filter((t) => S.frei[t.id]);
+          const best = d.length ? Math.round(d.reduce((s, t) => s + S.frei[t.id].best, 0) / ts.length) : 0;
+          return `<a class="lf-card" href="#/freitext/${lf.id}" style="--c:${lf.color}">
+            <div class="lf-card-top">${lfBadge(lf)}<span class="lf-pct">${d.length ? best + '%' : ''}</span></div>
+            <h3>${esc(lf.short)}</h3>
+            ${progressBar(best, lf.color)}
+            <div class="lf-meta"><span>${icon.book}${ts.length} Aufgaben</span><span>${d.length} bearbeitet</span></div>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'pruefung');
+  }
+
+  function viewFreiRun(sel) {
+    const lf = LF.find((x) => x.id === sel);
+    if (sel !== 'mix' && !lf) return notFound();
+    const title = lf ? `LF ${lf.nr}: ${lf.short}` : 'Gemischte Aufgaben';
+    const crumbItems = [['#/pruefung', 'Prüfungssimulation'], ['#/freitext', 'Freitextaufgaben'], [null, title]];
+    const pick = () => {
+      if (lf) return FREI.filter((t) => t.lf === lf.nr);
+      // Bevorzugt noch nicht bearbeitete bzw. schwache Aufgaben
+      const weight = (t) => (S.frei[t.id] ? S.frei[t.id].best : -1);
+      return shuffle(FREI).sort((a, b) => weight(a) - weight(b)).slice(0, FREI_SIZE).sort(() => Math.random() - 0.5);
+    };
+    let items, idx;
+    const reset = () => { items = pick().map((t) => ({ t, text: '', ticked: null })); idx = 0; };
+    reset();
+
+    function draw() {
+      const it = items[idx];
+      const t = it.t;
+      const evaluated = it.ticked !== null;
+      render(`
+        ${crumbs(crumbItems)}
+        <div class="quiz">
+          <div class="quiz-top"><span class="muted">Aufgabe ${idx + 1} von ${items.length}</span>${lfBadge(t.lfObj)}</div>
+          ${progressBar(pct(idx + (evaluated ? 1 : 0), items.length))}
+          <div class="question">
+            <h2>${esc(t.q)}</h2>
+            <p class="hint">Verlangt: ${t.need} ${t.need === 1 ? 'Punkt' : 'Punkte'}</p>
+            <textarea id="frei-text" class="frei-text" rows="7" placeholder="Deine Antwort in Stichpunkten …" ${evaluated ? 'readonly' : ''}>${esc(it.text)}</textarea>
+            ${evaluated ? `
+              <div class="frei-eval">
+                <p class="eyebrow">Erwartungshorizont – hake ab, was du genannt hast</p>
+                ${t.keys.map(([k], i) => `<label class="praxis-item ${it.ticked.has(i) ? 'on' : ''}"><input type="checkbox" data-i="${i}" ${it.ticked.has(i) ? 'checked' : ''}><span>${esc(k)}</span>${it.sugg.has(i) ? '<span class="pill">erkannt</span>' : ''}</label>`).join('')}
+                <p class="frei-score" id="frei-score"></p>
+                ${t.tip ? `<div class="feedback ok"><strong>Gut zu wissen</strong><p>${esc(t.tip)}</p></div>` : ''}
+              </div>` : ''}
+          </div>
+          <div class="quiz-actions">
+            ${idx > 0 ? `<button class="btn ghost" id="prev" type="button">${icon.arrowL}Zurück</button>` : '<span></span>'}
+            ${evaluated
+              ? `<button class="btn primary" id="next" type="button">${idx < items.length - 1 ? 'Nächste Aufgabe' : 'Auswertung'}${icon.arrowR}</button>`
+              : `<button class="btn primary" id="eval" type="button">Lösung zeigen und abhaken</button>`}
+          </div>
+        </div>
+      `, 'pruefung');
+      const ta = $('#frei-text');
+      ta.addEventListener('input', () => { it.text = ta.value; });
+      if (!evaluated) ta.focus();
+      const showScore = () => {
+        const n = it.ticked.size;
+        $('#frei-score').innerHTML = `<strong>${Math.min(n, t.need)} von ${t.need} Punkten</strong>${n > t.need ? ` <span class="muted">(${n} genannt – mehr als verlangt bringt keine Extrapunkte)</span>` : ''}`;
+      };
+      if (evaluated) {
+        showScore();
+        $$('.frei-eval input', view).forEach((cb) => cb.addEventListener('change', () => {
+          const i = Number(cb.dataset.i);
+          cb.checked ? it.ticked.add(i) : it.ticked.delete(i);
+          cb.closest('.praxis-item').classList.toggle('on', cb.checked);
+          showScore();
+        }));
+      }
+      $('#eval')?.addEventListener('click', () => {
+        it.text = ta.value;
+        it.sugg = new Set(t.keys.map(([, kws], i) => (it.text.trim() && freiHit(it.text, kws) ? i : -1)).filter((i) => i >= 0));
+        it.ticked = new Set(it.sugg);
+        draw();
+      });
+      $('#next')?.addEventListener('click', () => { if (idx < items.length - 1) { idx++; draw(); window.scrollTo(0, 0); } else result(); });
+      $('#prev')?.addEventListener('click', () => { idx--; draw(); });
+    }
+
+    function result() {
+      items.forEach(({ t, ticked }) => {
+        const sc = Math.round(freiScore(t, ticked.size) * 100);
+        const prev = S.frei[t.id] || { best: 0, attempts: 0 };
+        S.frei[t.id] = { best: Math.max(prev.best, sc), last: sc, attempts: prev.attempts + 1, at: Date.now() };
+      });
+      touchStreak();
+      save();
+      const got = items.reduce((s, { t, ticked }) => s + Math.min(ticked.size, t.need), 0);
+      const max = items.reduce((s, { t }) => s + t.need, 0);
+      const score = pct(got, max);
+      render(`
+        ${crumbs(crumbItems)}
+        <section class="result">
+          ${ring(score, 150, `${got} von ${max}`)}
+          <div>
+            <p class="eyebrow">Freitextaufgaben – ${esc(title)}</p>
+            <h1>${score >= 80 ? 'Sehr gut formuliert!' : score >= 50 ? 'Bestanden – da geht noch mehr!' : 'Weiter üben!'}</h1>
+            <p class="lead">${got} von ${max} Punkten. In der Prüfung zählt jeder genannte Punkt – schreib lieber kurz und vollständig als ausführlich und lückenhaft.</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">${lf ? 'Nochmal' : 'Neue Aufgaben'}</button>
+              <a class="btn" href="#/freitext">Zur Übersicht</a>
+            </div>
+          </div>
+        </section>
+        <h2 class="section-title">Deine Aufgaben</h2>
+        <div class="review">
+          ${items.map(({ t, text, ticked }) => {
+            const ok = ticked.size >= t.need;
+            return `<details class="review-item ${ok ? 'ok' : 'bad'}" ${ok ? '' : 'open'}>
+              <summary><span class="mark">${ok ? icon.check : icon.x}</span><span>${esc(t.q)} <em class="muted">(${Math.min(ticked.size, t.need)}/${t.need})</em></span></summary>
+              ${text.trim() ? `<p class="expl"><strong>Deine Antwort:</strong><br>${esc(text).replace(/\n/g, '<br>')}</p>` : ''}
+              <ul>${t.keys.map(([k], i) => `<li class="${ticked.has(i) ? 'is-correct' : ''}">${esc(k)}</li>`).join('')}</ul>
+            </details>`;
+          }).join('')}
+        </div>
+      `, 'pruefung');
+      $('#again').addEventListener('click', () => { reset(); draw(); });
+      window.scrollTo(0, 0);
+    }
+
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Lernplan bis zum Prüfungstermin
   // ---------------------------------------------------------------------------
   const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -1833,6 +2007,8 @@
     [/^#\/karten\/([\w-]+)$/, viewCardsSession],
     [/^#\/pruefung$/, viewExamHome],
     [/^#\/pruefung\/start$/, viewExamRun],
+    [/^#\/freitext$/, viewFreiHome],
+    [/^#\/freitext\/([\w-]+)$/, viewFreiRun],
     [/^#\/fehler$/, viewWrong],
     [/^#\/fehler\/start$/, viewWrongRun],
     [/^#\/lernplan$/, () => viewPlan()],
