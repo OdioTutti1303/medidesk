@@ -1,4 +1,4 @@
-/* Langzeit-Patientin: Frau Inge Krüger, 58, neu entdeckter Typ-2-Diabetes – ein Jahr in der Hausarztpraxis.
+/* Langzeit-Patientin: Frau Inge Brandt, 58, neu entdeckter Typ-2-Diabetes – ein Jahr in der Hausarztpraxis.
  * Entscheidungen setzen Merker (flag), die spätere Kapitel verändern.
  * Faktencheck Dezember 2026:
  * - Diagnose: zwei pathologische Laborwerte, z. B. HbA1c ≥ 6,5 % und Nüchternplasmaglukose ≥ 126 mg/dl (NVL Typ-2-Diabetes 3.0, DDG)
@@ -10,11 +10,11 @@
  *   bewusst ohne Gebührennummern, weil sich die hausärztliche Chronikerversorgung ab 2026 ändert
  */
 window.MFA_STORY = {
-  patient: { name: 'Inge Krüger', born: '03.05.1968', kasse: 'gesetzlich versichert', job: 'Busfahrerin' },
+  patient: { name: 'Inge Brandt', born: '03.05.1968', kasse: 'gesetzlich versichert', job: 'Busfahrerin' },
   chapters: [
     {
       id: 'erstbesuch', month: 'März', title: 'Ständig Durst', lf: 'lf05',
-      intro: 'Frau Krüger steht am Empfang. „Ich habe seit Wochen ständig Durst, muss dauernd auf Toilette und bin total schlapp.“ Sie war seit zwei Jahren nicht mehr in der Praxis.',
+      intro: 'Frau Brandt steht am Empfang. „Ich habe seit Wochen ständig Durst, muss dauernd auf Toilette und bin total schlapp.“ Sie war seit zwei Jahren nicht mehr in der Praxis.',
       note: 'Erstvorstellung mit Durst, häufigem Wasserlassen und Müdigkeit. Kapillärer Blutzucker gemessen, Nüchternblut veranlasst.',
       steps: [
         { q: 'Wie gehst du mit ihrem Anliegen um?', options: [
@@ -27,7 +27,7 @@ window.MFA_STORY = {
           { t: 'Mitten in die Fingerkuppe stechen und kräftig drücken, bis ein großer Tropfen kommt.', fb: 'Ungünstig: Mitte der Kuppe ist schmerzhafter, und starkes Quetschen verdünnt die Probe mit Gewebsflüssigkeit.' },
           { t: 'Direkt nach der Desinfektion stechen und den allerersten Tropfen sofort messen.', fb: 'Falsch: Desinfektionsmittel erst trocknen lassen; den ersten Tropfen abwischen.' }
         ] },
-        { q: 'Für morgen ist eine Blutentnahme mit Nüchternblutzucker und HbA1c geplant. Was sagst du Frau Krüger?', flag: 'nuechtern', options: [
+        { q: 'Für morgen ist eine Blutentnahme mit Nüchternblutzucker und HbA1c geplant. Was sagst du Frau Brandt?', flag: 'nuechtern', options: [
           { t: '„Bitte kommen Sie nüchtern – mindestens 8 Stunden nichts essen, Wasser ist erlaubt.“', ok: true, fb: 'Richtig: Für den Nüchternblutzucker mindestens 8 Stunden keine Kalorien. Wasser trinken ist erlaubt.' },
           { t: '„Frühstücken Sie ruhig ganz normal, dann ist der Wert im Alltag viel aussagekräftiger.“', fb: 'Falsch: Nach dem Frühstück ist der Nüchternwert nicht verwertbar – sie müsste noch einmal kommen.' },
           { t: '„Bitte ab heute Mittag gar nichts mehr essen und auch nichts mehr trinken, auch kein Wasser.“', fb: 'Zu streng: Wasser ist erlaubt und sogar sinnvoll – sonst ist die Blutentnahme schwieriger.' }
@@ -37,7 +37,7 @@ window.MFA_STORY = {
     {
       id: 'diagnose', month: 'April', title: 'Die Diagnose', lf: 'lf05',
       intro: 'Die Laborwerte sind da: HbA1c 7,4 %, Nüchternblutzucker 142 mg/dl.',
-      introIf: [{ flag: 'nuechtern', not: true, text: 'Übrigens: Beim ersten Termin hatte Frau Krüger gefrühstückt – der Nüchternwert war nicht verwertbar, sie musste ein zweites Mal kommen.' }],
+      introIf: [{ flag: 'nuechtern', not: true, text: 'Übrigens: Beim ersten Termin hatte Frau Brandt gefrühstückt – der Nüchternwert war nicht verwertbar, sie musste ein zweites Mal kommen.' }],
       note: 'Diagnose Typ-2-Diabetes (HbA1c 7,4 %, Nüchternglukose 142 mg/dl). Rückruf durch die Ärztin, Einschreibung ins Behandlungsprogramm vorbereitet.',
       steps: [
         { q: 'Wie sind die beiden Werte einzuordnen?', options: [
@@ -45,12 +45,12 @@ window.MFA_STORY = {
           { t: 'Beide sind noch im Normbereich – ein HbA1c bis 8 % und nüchtern bis 160 mg/dl gelten als unauffällig.', fb: 'Falsch: Ab 6,5 % HbA1c und ab 126 mg/dl nüchtern spricht man von Diabetes.' },
           { t: 'Nur der Blutzucker zählt; der HbA1c ist für die Diagnose nicht wichtig und wird nur zur Kontrolle bestimmt.', fb: 'Falsch: Der HbA1c zeigt den Blutzucker der letzten 2–3 Monate und ist ein Diagnosekriterium.' }
         ] },
-        { q: 'Frau Krüger ruft an: „Sind meine Werte da? Habe ich jetzt Zucker?“', options: [
+        { q: 'Frau Brandt ruft an: „Sind meine Werte da? Habe ich jetzt Zucker?“', options: [
           { t: '„Die Werte sind da. Die Ärztin bespricht sie mit Ihnen – soll sie Sie heute zurückrufen?“', ok: true, fb: 'Richtig: Diagnosen teilt die Ärztin mit. Du organisierst Rückruf oder Termin.' },
           { t: '„Ja, das ist eindeutig Diabetes. Aber keine Sorge, das haben ja heutzutage sehr viele.“', fb: 'Falsch: Die Diagnose zu übermitteln und einzuordnen ist ärztliche Aufgabe.' },
           { t: '„Darüber darf ich am Telefon gar nichts sagen, kommen Sie irgendwann in den nächsten Wochen vorbei.“', fb: 'Unfreundlich und zu vage: Biete einen konkreten Rückruf oder Termin an.' }
         ] },
-        { q: 'Die Ärztin möchte Frau Krüger in das strukturierte Behandlungsprogramm (DMP) Diabetes einschreiben. Was bereitest du vor?', flag: 'dmp', options: [
+        { q: 'Die Ärztin möchte Frau Brandt in das strukturierte Behandlungsprogramm (DMP) Diabetes einschreiben. Was bereitest du vor?', flag: 'dmp', options: [
           { t: 'Die Einschreibe- und Einwilligungsunterlagen – sie muss nach Aufklärung schriftlich zustimmen.', ok: true, fb: 'Richtig: Die Teilnahme am DMP ist freiwillig. Nach Aufklärung durch die Ärztin unterschreibt die Patientin die Einwilligung.' },
           { t: 'Nichts – chronisch Kranke werden von ihrer Krankenkasse automatisch in das Programm eingeschrieben.', fb: 'Falsch: Die Teilnahme ist freiwillig und braucht eine Einwilligung der Patientin.' },
           { t: 'Eine Überweisung ins Krankenhaus, denn dort wird das Programm durchgeführt.', fb: 'Falsch: Das DMP Diabetes Typ 2 wird in der Regel in der Hausarztpraxis koordiniert.' }
@@ -59,7 +59,7 @@ window.MFA_STORY = {
     },
     {
       id: 'augen', month: 'Mai', title: 'Augen und Messgerät', lf: 'lf05',
-      intro: 'Frau Krüger kommt zur Kontrolle. Die Ärztin hat Metformin verordnet und möchte, dass sie zu Hause gelegentlich selbst misst.',
+      intro: 'Frau Brandt kommt zur Kontrolle. Die Ärztin hat Metformin verordnet und möchte, dass sie zu Hause gelegentlich selbst misst.',
       introIf: [{ flag: 'dmp', not: true, text: 'Die Ärztin wundert sich: Die DMP-Einschreibung fehlt noch – die Unterlagen wurden im April nicht vorbereitet. Das wird heute nachgeholt.' }],
       note: 'Überweisung zur augenärztlichen Untersuchung. Anleitung zur Blutzuckerselbstmessung.',
       steps: [
@@ -73,7 +73,7 @@ window.MFA_STORY = {
           { t: 'Immer am selben Finger an derselben Stelle stechen, dann wird die Haut mit der Zeit unempfindlich.', fb: 'Falsch: Stichstellen wechseln, sonst verhornt und schmerzt die Haut.' },
           { t: 'Die Teststreifen offen auf der Fensterbank lagern, damit sie griffbereit sind.', fb: 'Falsch: Teststreifen verschlossen, trocken und vor Licht und Hitze geschützt lagern.' }
         ] },
-        { q: 'Frau Krüger fragt, wann sie das nächste Mal kommen soll.', options: [
+        { q: 'Frau Brandt fragt, wann sie das nächste Mal kommen soll.', options: [
           { t: 'Kontrolltermin nach Plan der Ärztin vergeben und in die Recall-Liste eintragen.', ok: true, fb: 'Richtig: Bei chronisch Kranken sorgt ein Recall-System dafür, dass Kontrollen nicht vergessen werden.' },
           { t: '„Kommen Sie einfach wieder, wenn Sie sich schlecht fühlen oder neue Beschwerden haben.“', fb: 'Ungünstig: Diabetes macht oft lange keine Beschwerden – regelmäßige Kontrollen sind wichtig.' },
           { t: '„In fünf Jahren reicht völlig, das Metformin wirkt ja dauerhaft und ohne Kontrollen.“', fb: 'Falsch: Blutzuckereinstellung und Folgeschäden werden regelmäßig kontrolliert.' }
@@ -82,7 +82,7 @@ window.MFA_STORY = {
     },
     {
       id: 'hypo', month: 'August', title: 'Notfall im Wartezimmer', lf: 'lf05',
-      intro: 'Ein heißer Tag. Frau Krüger bekommt seit Juli zusätzlich ein Medikament, das den Blutzucker stärker senkt. Im Wartezimmer ist sie plötzlich blass, schwitzt, zittert und wirkt verwirrt – sie spricht aber noch mit dir.',
+      intro: 'Ein heißer Tag. Frau Brandt bekommt seit Juli zusätzlich ein Medikament, das den Blutzucker stärker senkt. Im Wartezimmer ist sie plötzlich blass, schwitzt, zittert und wirkt verwirrt – sie spricht aber noch mit dir.',
       note: 'Unterzuckerung im Wartezimmer (Blutzucker 52 mg/dl), mit Traubenzucker behandelt, Ärztin informiert, dokumentiert.',
       steps: [
         { q: 'Was tust du zuerst?', options: [
@@ -104,7 +104,7 @@ window.MFA_STORY = {
     },
     {
       id: 'fuss', month: 'Oktober', title: 'Füße und Impfung', lf: 'lf06',
-      intro: 'Frau Krüger kommt zur Kontrolle. Es geht ihr gut, sie misst regelmäßig.',
+      intro: 'Frau Brandt kommt zur Kontrolle. Es geht ihr gut, sie misst regelmäßig.',
       introIf: [{ flag: 'augen', not: true, text: 'Die Ärztin stellt fest: Eine augenärztliche Untersuchung ist noch nie erfolgt – die Überweisung im Mai fehlte. Sie wird heute ausgestellt.' }],
       note: 'Jährliche Fußuntersuchung, Grippeimpfung, Recall für die nächste Fußkontrolle angelegt.',
       steps: [
@@ -127,11 +127,11 @@ window.MFA_STORY = {
     },
     {
       id: 'quartal', month: 'Dezember', title: 'Jahresabschluss', lf: 'lf08',
-      intro: 'Ende des Jahres. Frau Krüger war in diesem Jahr jedes Quartal in der Praxis. Zeit für Abrechnung und Planung.',
+      intro: 'Ende des Jahres. Frau Brandt war in diesem Jahr jedes Quartal in der Praxis. Zeit für Abrechnung und Planung.',
       introIf: [{ flag: 'dmp', not: true, text: 'Weil die Einschreibung erst im Mai nachgeholt wurde, fehlt für das zweite Quartal eine DMP-Dokumentation.' }],
       note: 'Jahresabschluss: Chronikerkriterien erfüllt, DMP-Dokumentation fristgerecht, Termine fürs nächste Jahr geplant.',
       steps: [
-        { q: 'Kann für Frau Krüger die hausärztliche Chronikerpauschale abgerechnet werden?', options: [
+        { q: 'Kann für Frau Brandt die hausärztliche Chronikerpauschale abgerechnet werden?', options: [
           { t: 'Ja: In mind. 3 der letzten 4 Quartale wegen derselben chronischen Krankheit behandelt, 2-mal persönlich.', ok: true, fb: 'Richtig: Das sind die Grundvoraussetzungen. Die genauen Regeln stehen im aktuellen EBM – sie ändern sich gelegentlich.' },
           { t: 'Nein: Die Chronikerpauschale gibt es erst, wenn die Krankheit schon länger als zehn Jahre besteht.', fb: 'Falsch: Entscheidend ist die kontinuierliche Behandlung in 3 von 4 Quartalen.' },
           { t: 'Ja, aber nur, wenn sie in jedem einzelnen Quartal mindestens dreimal persönlich in der Praxis war.', fb: 'Zu streng: Ein Kontakt pro Quartal in 3 von 4 Quartalen reicht, davon mindestens 2 persönlich.' }
@@ -143,7 +143,7 @@ window.MFA_STORY = {
         ] },
         { q: 'Was planst du fürs nächste Jahr?', options: [
           { t: 'Recall: Kontrollen, Fußuntersuchung im Oktober, Grippeimpfung, Augenkontrolle.', ok: true, fb: 'Richtig: Mit einem Recall-System werden regelmäßige Kontrollen bei chronisch Kranken nicht vergessen.' },
-          { t: 'Nichts Besonderes – Frau Krüger meldet sich bestimmt von selbst, wenn etwas ist.', fb: 'Ungünstig: Vorsorge und Kontrollen planen die Praxis, nicht die Patientin allein.' },
+          { t: 'Nichts Besonderes – Frau Brandt meldet sich bestimmt von selbst, wenn etwas ist.', fb: 'Ungünstig: Vorsorge und Kontrollen planen die Praxis, nicht die Patientin allein.' },
           { t: 'Nur die Grippeimpfung, alle anderen Kontrollen reichen bei ihr alle fünf Jahre.', fb: 'Falsch: Füße mindestens jährlich, Blutzuckerwerte und Augen regelmäßig nach ärztlichem Plan.' }
         ] }
       ]

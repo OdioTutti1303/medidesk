@@ -236,7 +236,8 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
-        <a class="quick-card" href="#/patientin"><span class="qi" style="--c:#c2410c">${icon.flag}</span><span><strong>Ein Jahr mit Frau Krüger</strong><small>Patientin begleiten – Entscheidungen wirken nach</small></span></a>
+        <a class="quick-card" href="#/pruefer"><span class="qi" style="--c:#0f766e">${icon.quiz}</span><span><strong>Prüfer-Modus zu zweit</strong><small>Gegenseitig prüfen wie in der echten Prüfung</small></span></a>
+        <a class="quick-card" href="#/patientin"><span class="qi" style="--c:#c2410c">${icon.flag}</span><span><strong>Ein Jahr mit Frau Brandt</strong><small>Patientin begleiten – Entscheidungen wirken nach</small></span></a>
         <a class="quick-card" href="#/berichtsheft"><span class="qi" style="--c:#a16207">${icon.book}</span><span><strong>Berichtsheft-Helfer</strong><small>Wochenentwurf aus deiner Lernwoche</small></span></a>
         <a class="quick-card" href="#/hoeren"><span class="qi" style="--c:#7c3aed">${speakerIcon}</span><span><strong>Hörmodus</strong><small>Lektionen und Fragen vorlesen lassen – für unterwegs</small></span></a>
         <a class="quick-card" href="#/telefon"><span class="qi" style="--c:#0369a1">${phoneIcon}</span><span><strong>Telefon-Training</strong><small>Anrufer sprechen – du antwortest richtig</small></span></a>
@@ -3888,7 +3889,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Krüger)'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4004,7 +4005,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Langzeit-Patientin (Story-Modus): ein Jahr mit Frau Krüger, Entscheidungen wirken nach
+  // Langzeit-Patientin (Story-Modus): ein Jahr mit Frau Brandt, Entscheidungen wirken nach
   // ---------------------------------------------------------------------------
   const STORY = window.MFA_STORY || { patient: {}, chapters: [] };
   const storyState = () => { S.story = S.story || { done: {}, flags: {} }; return S.story; };
@@ -4016,11 +4017,11 @@
     const nextC = STORY.chapters.find((c) => !st.done[c.id]);
     render(`
       ${crumbs([['#/', 'Übersicht'], [null, 'Patientin begleiten']])}
-      <h1>Ein Jahr mit Frau Krüger</h1>
+      <h1>Ein Jahr mit Frau Brandt</h1>
       <p class="lead">Begleite eine Patientin durch ein ganzes Praxisjahr – vom ersten Verdacht bis zur Jahresabrechnung. Was du in einem Kapitel entscheidest, taucht später wieder auf.</p>
       <section class="panel st-akte">
         <div class="st-akte-head">
-          <span class="st-avatar" aria-hidden="true">IK</span>
+          <span class="st-avatar" aria-hidden="true">IB</span>
           <div><strong>${esc(P.name)}</strong><small class="muted">geb. ${esc(P.born)} · ${esc(P.kasse)} · ${esc(P.job)}</small></div>
           <span class="pill ${nDone === STORY.chapters.length ? 'ok' : ''}">${nDone} von ${STORY.chapters.length} Kapiteln</span>
         </div>
@@ -4059,7 +4060,7 @@
     let si = -1; let right = 0; const order = c.steps.map((s) => shuffle(range(s.options.length)));
     const lf = lfById.get(c.lf);
     const extra = (c.introIf || []).filter((x) => (x.not ? !st.flags[x.flag] : st.flags[x.flag]));
-    const head = `${crumbs([['#/patientin', 'Ein Jahr mit Frau Krüger'], [null, `${c.month}: ${c.title}`]])}`;
+    const head = `${crumbs([['#/patientin', 'Ein Jahr mit Frau Brandt'], [null, `${c.month}: ${c.title}`]])}`;
 
     function intro() {
       render(`${head}
@@ -4127,6 +4128,177 @@
     }
 
     intro();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Prüfer-Modus zu zweit: Eine Person prüft (sieht Checkliste und Erwartungshorizont),
+  // die andere wird geprüft. Danach Rollen tauschen.
+  // ---------------------------------------------------------------------------
+  const PR_RATE = { yes: 1, part: 0.5, no: 0 };
+  let prSession = null; // { names: [a, b], turn: 0, results: [] } – nur für diese Sitzung
+  let prPending = null; // Aufgabe, die beim Aufruf von #/pruefer/pruefung startet
+  function viewPrueferRun() {
+    if (!prPending || !prSession) { location.replace('#/pruefer'); return; }
+    const p = prPending; prPending = null;
+    prRun(p.a, p.talkOnly);
+  }
+
+  function viewPrueferHome() {
+    const s = prSession;
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Prüfer-Modus zu zweit']])}
+      <h1>Prüfer-Modus zu zweit</h1>
+      <p class="lead">Übt die praktische Prüfung wie echt: Eine Person ist Prüferin oder Prüfer und sieht Checkliste und Erwartungshorizont. Die andere führt die Aufgabe durch und beantwortet das Fachgespräch – ohne Spickzettel. Danach tauscht ihr.</p>
+      <section class="panel pr-setup">
+        <div class="kl-row">
+          <label>Person 1 <input id="pr-n1" type="text" maxlength="30" value="${esc(s ? s.names[0] : '')}" placeholder="z. B. Lea"></label>
+          <label>Person 2 <input id="pr-n2" type="text" maxlength="30" value="${esc(s ? s.names[1] : '')}" placeholder="z. B. Mia"></label>
+        </div>
+        <label>Aufgabe <select id="pr-task">
+          <option value="random">Zufällige Aufgabe</option>
+          ${PRAXIS.map((a) => `<option value="${a.id}">${esc(a.title)}</option>`).join('')}
+        </select></label>
+        <label class="kl-lf"><input type="checkbox" id="pr-talk"> <span>Nur Fachgespräch (ohne praktischen Teil)</span></label>
+        <button class="btn primary" id="pr-start" type="button">Prüfung starten</button>
+        ${s && s.results.length ? `<div class="pr-tally"><strong>Bisher in dieser Runde</strong>${s.results.map((r) => `<span>${esc(r.name)}: ${esc(r.title)} – ${r.score} % ${r.crit ? '(Pflichtpunkt vergessen)' : `(Note ${grade(r.score).note})`}</span>`).join('')}</div>` : ''}
+      </section>
+    `, 'pruefer');
+    $('#pr-start').addEventListener('click', () => {
+      const n1 = ($('#pr-n1').value || '').trim() || 'Person 1';
+      const n2 = ($('#pr-n2').value || '').trim() || 'Person 2';
+      if (!prSession || prSession.names[0] !== n1 || prSession.names[1] !== n2) prSession = { names: [n1, n2], turn: 0, results: [] };
+      const v = $('#pr-task').value;
+      const a = v === 'random' ? PRAXIS[Math.floor(Math.random() * PRAXIS.length)] : praxisById.get(v);
+      prPending = { a, talkOnly: $('#pr-talk').checked };
+      location.hash = '#/pruefer/pruefung';
+    });
+  }
+
+  function prRun(a, talkOnly) {
+    const s = prSession;
+    const cand = s.names[s.turn % 2];
+    const exam = s.names[(s.turn + 1) % 2];
+    const crumbItems = [['#/pruefer', 'Prüfer-Modus'], [null, a.title]];
+    const ticked = new Set();
+    const rated = [];
+    const pts = a.gespraech.map(() => new Set());
+    let qi = 0; let started = 0; let tick = null;
+    cleanup = () => clearInterval(tick);
+
+    // 1) Prüfling liest die Situation
+    function brief() {
+      render(`${crumbs(crumbItems)}
+        <section class="panel pr-role cand">
+          <span class="eyebrow">Für ${esc(cand)} – du wirst geprüft</span>
+          <h1>${esc(a.title)}</h1>
+          <p class="lead">${esc(a.situation)}</p>
+          ${talkOnly ? '<p>Heute nur das Fachgespräch: Gleich stellt dir die Prüferin oder der Prüfer Fragen zu dieser Situation.</p>' : `<h2>Deine Aufgabe</h2><ul>${a.auftrag.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+          <p class="muted small">Zeit: etwa ${a.minutes} Minuten. Erkläre laut, was du tust – auch wenn du nur so tust als ob.</p>`}
+          <button class="btn primary" id="pr-hand" type="button">Verstanden – Handy an ${esc(exam)} geben</button>
+        </section>`, 'pruefer');
+      $('#pr-hand').addEventListener('click', handover);
+    }
+
+    // 2) Übergabe-Bildschirm, damit der Prüfling nichts sieht
+    function handover() {
+      render(`${crumbs(crumbItems)}
+        <section class="panel pr-handover">
+          <span class="pr-big" aria-hidden="true">⇄</span>
+          <h1>Handy an ${esc(exam)} geben</h1>
+          <p class="lead">${esc(cand)}, ab hier nicht mehr aufs Display schauen – hier stehen die Lösungen.</p>
+          <button class="btn primary" id="pr-iam" type="button">Ich bin ${esc(exam)} und prüfe jetzt</button>
+        </section>`, 'pruefer');
+      $('#pr-iam').addEventListener('click', () => { started = Date.now(); if (talkOnly) talk(); else hands(); });
+    }
+
+    const timerHtml = () => '<span class="pr-timer" id="pr-timer">0:00</span>';
+    const runTimer = () => {
+      clearInterval(tick);
+      const upd = () => { const t = $('#pr-timer'); if (!t) return; const sec = Math.floor((Date.now() - started) / 1000); t.textContent = `${Math.floor(sec / 60)}:${pad2(sec % 60)}`; t.classList.toggle('over', !talkOnly && sec > a.minutes * 60); };
+      upd(); tick = setInterval(upd, 1000);
+    };
+
+    // 3) Prüfer hakt den praktischen Teil ab
+    function hands() {
+      let idx = 0;
+      render(`${crumbs(crumbItems)}
+        <div class="quiz-top"><span class="eyebrow pr-exam-tag">Prüferansicht · ${esc(exam)} prüft ${esc(cand)}</span>${timerHtml()}</div>
+        <h1>Praktischer Teil</h1>
+        <p class="muted">Hake ab, was ${esc(cand)} macht oder richtig erklärt. <span class="pr-crit-key">Pflicht</span> = darf in der Prüfung nicht fehlen. Nicht vorsagen!</p>
+        ${a.checklist.map((g) => `<section class="pr-group"><h2>${esc(g.title)}</h2>${g.items.map((it) => { const i = idx++; return `<label class="pr-item ${it.crit ? 'crit' : ''}"><input type="checkbox" data-i="${i}"><span>${esc(it.text)}${it.crit ? ' <span class="pr-crit-key">Pflicht</span>' : ''}</span></label>`; }).join('')}</section>`).join('')}
+        ${a.fehler && a.fehler.length ? `<details class="pr-fehler"><summary>Häufige Fehler – darauf achten</summary><ul>${a.fehler.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}
+        <div class="quiz-actions"><span class="muted" id="pr-count">0 von ${a.itemCount} abgehakt</span><button class="btn primary" id="pr-totalk" type="button">Weiter zum Fachgespräch${icon.arrowR}</button></div>
+      `, 'pruefer');
+      runTimer();
+      $$('[data-i]', view).forEach((c) => c.addEventListener('change', () => { const i = +c.dataset.i; if (c.checked) ticked.add(i); else ticked.delete(i); $('#pr-count').textContent = `${ticked.size} von ${a.itemCount} abgehakt`; }));
+      $('#pr-totalk').addEventListener('click', () => { qi = 0; talk(); window.scrollTo(0, 0); });
+    }
+
+    // 4) Fachgespräch: Frage vorlesen, Kernpunkte abhaken, bewerten
+    function talk() {
+      const g = a.gespraech[qi];
+      const kp = keyPoints(g.a);
+      const sel = pts[qi];
+      render(`${crumbs(crumbItems)}
+        <div class="quiz-top"><span class="eyebrow pr-exam-tag">Prüferansicht · Fachgespräch ${qi + 1} von ${a.gespraech.length}</span>${timerHtml()}</div>
+        ${progressBar(pct(qi, a.gespraech.length), a.color)}
+        <p class="muted small">Lies die Frage laut vor:</p>
+        <h1 class="pr-question">${esc(g.q)}</h1>
+        <section class="panel pr-horizon">
+          <span class="eyebrow">Erwartungshorizont – tippe an, was genannt wird</span>
+          <div class="pr-points">${kp.map((p, k) => `<button type="button" class="bh-chip ${sel.has(k) ? 'on' : ''}" aria-pressed="${sel.has(k)}" data-k="${k}">${esc(p.text)}</button>`).join('')}</div>
+          <details><summary>Musterantwort ganz lesen</summary><p>${esc(g.a)}</p></details>
+        </section>
+        <p><strong>Wie gut war die Antwort?</strong></p>
+        <div class="praxis-rate">
+          <button class="btn" type="button" data-r="yes">${icon.check}Vollständig</button>
+          <button class="btn" type="button" data-r="part">Teilweise</button>
+          <button class="btn" type="button" data-r="no">${icon.x}Nicht gewusst</button>
+        </div>
+        <p class="muted small" id="pr-suggest"></p>
+      `, 'pruefer');
+      runTimer();
+      const suggest = () => { const r = kp.length ? sel.size / kp.length : 0; const sg = r >= 0.7 ? 'yes' : r >= 0.35 ? 'part' : 'no'; $$('[data-r]', view).forEach((b) => b.classList.toggle('primary', b.dataset.r === sg)); $('#pr-suggest').textContent = `${sel.size} von ${kp.length} Kernpunkten genannt – der Vorschlag ist markiert, du entscheidest.`; };
+      suggest();
+      $$('[data-k]', view).forEach((b) => b.addEventListener('click', () => { const k = +b.dataset.k; if (sel.has(k)) sel.delete(k); else sel.add(k); b.classList.toggle('on', sel.has(k)); b.setAttribute('aria-pressed', String(sel.has(k))); suggest(); }));
+      $$('[data-r]', view).forEach((b) => b.addEventListener('click', () => { rated[qi] = b.dataset.r; if (qi < a.gespraech.length - 1) { qi++; talk(); window.scrollTo(0, 0); } else result(); }));
+    }
+
+    // 5) Ergebnis für beide
+    function result() {
+      clearInterval(tick);
+      const sec = Math.floor((Date.now() - started) / 1000);
+      const handMax = talkOnly ? 0 : a.itemCount;
+      const talkPts = rated.reduce((sum, r) => sum + PR_RATE[r], 0);
+      const score = pct((talkOnly ? 0 : ticked.size) + talkPts, handMax + a.gespraech.length);
+      const items = a.checklist.flatMap((g) => g.items);
+      const missed = talkOnly ? [] : items.filter((_, i) => !ticked.has(i));
+      const crit = missed.filter((it) => it.crit);
+      const gr = grade(score);
+      s.results.push({ name: cand, title: a.title, score, crit: crit.length });
+      s.turn++;
+      logAct('pruefer', a.title);
+      touchStreak(); save();
+      render(`${crumbs(crumbItems)}
+        <section class="panel pr-result">
+          <span class="eyebrow">Ergebnis für ${esc(cand)} · geprüft von ${esc(exam)}</span>
+          <h1>${score} % · ${crit.length ? 'Pflichtpunkt vergessen' : `Note ${gr.note} <small class="muted">(${esc(gr.label)})</small>`}</h1>
+          <p class="muted">${talkOnly ? '' : `Praktischer Teil: ${ticked.size} von ${a.itemCount} Punkten · `}Fachgespräch: ${String(talkPts).replace('.', ',')} von ${a.gespraech.length} · Zeit ${Math.floor(sec / 60)}:${pad2(sec % 60)}${talkOnly ? '' : ` (vorgesehen ${a.minutes} Min.)`}</p>
+          ${crit.length ? `<div class="feedback bad"><strong>Pflichtpunkte vergessen</strong><ul>${crit.map((it) => `<li>${esc(it.text)}</li>`).join('')}</ul><p>In der echten Prüfung kann das zum Abbruch oder zu deutlichem Punktabzug führen.</p></div>` : ''}
+          ${missed.length > crit.length ? `<details><summary>Weitere fehlende Punkte (${missed.length - crit.length})</summary><ul>${missed.filter((it) => !it.crit).map((it) => `<li>${esc(it.text)}</li>`).join('')}</ul></details>` : ''}
+          <p class="muted small">Die Note ist eine Orientierung nach dem üblichen Punkteschlüssel – in der echten Prüfung bewertet der Prüfungsausschuss.</p>
+          <div class="hero-actions">
+            <button class="btn primary" id="pr-swap" type="button">Rollen tauschen: ${esc(exam)} wird geprüft</button>
+            <a class="btn ghost" href="#/pruefer">Andere Aufgabe</a>
+          </div>
+        </section>`, 'pruefer');
+      $('#pr-swap').addEventListener('click', () => {
+        const others = PRAXIS.filter((x) => x.id !== a.id);
+        prRun(others[Math.floor(Math.random() * others.length)], talkOnly);
+      });
+    }
+
+    brief();
   }
 
   // ---------------------------------------------------------------------------
@@ -4903,6 +5075,8 @@
     [/^#\/telefon$/, viewTelHome],
     [/^#\/hoeren$/, viewHoeren],
     [/^#\/patientin$/, viewStoryHome],
+    [/^#\/pruefer$/, viewPrueferHome],
+    [/^#\/pruefer\/pruefung$/, viewPrueferRun],
     [/^#\/patientin\/([\w-]+)$/, viewStory],
     [/^#\/berichtsheft$/, () => viewBericht(0)],
     [/^#\/berichtsheft\/(-?\d+)$/, viewBericht],
