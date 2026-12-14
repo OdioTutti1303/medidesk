@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [] });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/patientin"><span class="qi" style="--c:#c2410c">${icon.flag}</span><span><strong>Ein Jahr mit Frau Krüger</strong><small>Patientin begleiten – Entscheidungen wirken nach</small></span></a>
         <a class="quick-card" href="#/berichtsheft"><span class="qi" style="--c:#a16207">${icon.book}</span><span><strong>Berichtsheft-Helfer</strong><small>Wochenentwurf aus deiner Lernwoche</small></span></a>
         <a class="quick-card" href="#/hoeren"><span class="qi" style="--c:#7c3aed">${speakerIcon}</span><span><strong>Hörmodus</strong><small>Lektionen und Fragen vorlesen lassen – für unterwegs</small></span></a>
         <a class="quick-card" href="#/telefon"><span class="qi" style="--c:#0369a1">${phoneIcon}</span><span><strong>Telefon-Training</strong><small>Anrufer sprechen – du antwortest richtig</small></span></a>
@@ -3887,7 +3888,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Krüger)'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4000,6 +4001,132 @@
     $$('[data-copy]', view).forEach((b) => b.addEventListener('click', () => copy($('#' + b.dataset.copy).value, b)));
     $('#bh-all').addEventListener('click', (e) => copy(
       `Ausbildungsnachweis KW ${isoWeek(mon)} (${fmtD(mon)} – ${fmtD(fri)})\n\nBetriebliche Tätigkeiten:\n${$('#bh-praxis').value.trim() || '–'}\n\nUnterweisungen, Schulungen:\n${$('#bh-unter').value.trim() || '–'}\n\nBerufsschule und Lernen:\n${$('#bh-lern').value.trim() || '–'}`, e.currentTarget));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Langzeit-Patientin (Story-Modus): ein Jahr mit Frau Krüger, Entscheidungen wirken nach
+  // ---------------------------------------------------------------------------
+  const STORY = window.MFA_STORY || { patient: {}, chapters: [] };
+  const storyState = () => { S.story = S.story || { done: {}, flags: {} }; return S.story; };
+
+  function viewStoryHome() {
+    const st = storyState();
+    const P = STORY.patient;
+    const nDone = STORY.chapters.filter((c) => st.done[c.id]).length;
+    const nextC = STORY.chapters.find((c) => !st.done[c.id]);
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Patientin begleiten']])}
+      <h1>Ein Jahr mit Frau Krüger</h1>
+      <p class="lead">Begleite eine Patientin durch ein ganzes Praxisjahr – vom ersten Verdacht bis zur Jahresabrechnung. Was du in einem Kapitel entscheidest, taucht später wieder auf.</p>
+      <section class="panel st-akte">
+        <div class="st-akte-head">
+          <span class="st-avatar" aria-hidden="true">IK</span>
+          <div><strong>${esc(P.name)}</strong><small class="muted">geb. ${esc(P.born)} · ${esc(P.kasse)} · ${esc(P.job)}</small></div>
+          <span class="pill ${nDone === STORY.chapters.length ? 'ok' : ''}">${nDone} von ${STORY.chapters.length} Kapiteln</span>
+        </div>
+        <ol class="st-timeline">
+          ${STORY.chapters.map((c, i) => {
+            const d = st.done[c.id];
+            const open = d || c === nextC;
+            return `<li class="${d ? 'done' : open ? 'next' : 'locked'}">
+              <span class="st-month">${esc(c.month)}</span>
+              <div>
+                ${open ? `<a href="#/patientin/${c.id}"><strong>${i + 1}. ${esc(c.title)}</strong></a>` : `<strong>${i + 1}. ${esc(c.title)}</strong> <small class="muted">– noch gesperrt</small>`}
+                ${d ? `<p class="st-note">${esc(c.note)}</p><small class="muted">${d.right} von ${c.steps.length} Entscheidungen optimal</small>` : ''}
+              </div>
+            </li>`;
+          }).join('')}
+        </ol>
+        <div class="hero-actions">
+          ${nextC ? `<a class="btn primary" href="#/patientin/${nextC.id}">${nDone ? 'Weiter' : 'Starten'}: ${esc(nextC.title)}${icon.arrowR}</a>` : '<span class="pill ok">Jahr abgeschlossen</span>'}
+          ${nDone ? '<button class="btn ghost" id="st-reset" type="button">Von vorn beginnen</button>' : ''}
+        </div>
+      </section>
+    `, 'patientin');
+    $('#st-reset')?.addEventListener('click', () => {
+      if (!confirm('Die Geschichte von vorn beginnen? Deine bisherigen Entscheidungen werden zurückgesetzt.')) return;
+      S.story = { done: {}, flags: {} }; save(); viewStoryHome();
+    });
+  }
+
+  function viewStory(id) {
+    const ci = STORY.chapters.findIndex((c) => c.id === id);
+    const c = STORY.chapters[ci];
+    if (!c) return notFound();
+    const st = storyState();
+    if (ci > 0 && !st.done[STORY.chapters[ci - 1].id]) { location.hash = '#/patientin'; return; }
+    const flags = { ...st.flags };
+    let si = -1; let right = 0; const order = c.steps.map((s) => shuffle(range(s.options.length)));
+    const lf = lfById.get(c.lf);
+    const extra = (c.introIf || []).filter((x) => (x.not ? !st.flags[x.flag] : st.flags[x.flag]));
+    const head = `${crumbs([['#/patientin', 'Ein Jahr mit Frau Krüger'], [null, `${c.month}: ${c.title}`]])}`;
+
+    function intro() {
+      render(`${head}
+        <section class="panel st-intro">
+          <span class="eyebrow">Kapitel ${ci + 1} · ${esc(c.month)}</span>
+          <h1>${esc(c.title)}</h1>
+          ${extra.map((x) => `<p class="st-flash">${esc(x.text)}</p>`).join('')}
+          <p class="lead">${esc(c.intro)}</p>
+          <button class="btn primary" id="st-go" type="button">Los geht’s${icon.arrowR}</button>
+        </section>`, 'patientin');
+      $('#st-go').addEventListener('click', () => { si = 0; step(); });
+      $('#st-go').focus();
+    }
+
+    function step(answered) {
+      const s = c.steps[si];
+      const ord = order[si];
+      render(`${head}
+        <div class="quiz-top"><span class="eyebrow">${esc(c.month)} · ${esc(c.title)}</span><span class="muted">Entscheidung ${si + 1} von ${c.steps.length}</span></div>
+        ${progressBar(Math.round((si + (answered != null ? 1 : 0)) / c.steps.length * 100), 'var(--primary)')}
+        <h1 class="st-q">${esc(s.q)}</h1>
+        <div class="options">
+          ${ord.map((oi, pos) => {
+            const o = s.options[oi];
+            const cls = answered == null ? '' : o.ok ? 'correct' : oi === answered ? 'wrong' : '';
+            return `<button class="option ${cls}" type="button" data-oi="${oi}" ${answered != null ? 'disabled' : ''}><span class="key">${'ABC'[pos]}</span><span>${esc(o.t)}</span>${cls === 'correct' ? icon.check : cls === 'wrong' ? icon.x : ''}</button>`;
+          }).join('')}
+        </div>
+        ${answered != null ? `<div class="feedback ${s.options[answered].ok ? 'ok' : 'bad'}" role="status"><strong>${s.options[answered].ok ? 'Gut entschieden!' : 'Nicht optimal.'}</strong><p>${esc(s.options[answered].fb)}</p>${s.options[answered].ok ? '' : `<p><strong>Besser:</strong> ${esc(s.options.find((o) => o.ok).t)}</p>`}</div>
+          <div class="quiz-actions"><button class="btn primary" id="st-next" type="button">${si < c.steps.length - 1 ? 'Weiter' : 'Kapitel abschließen'}${icon.arrowR}</button></div>` : ''}
+      `, 'patientin');
+      if (answered == null) {
+        $$('[data-oi]', view).forEach((b) => b.addEventListener('click', () => {
+          const oi = +b.dataset.oi; const ok = !!s.options[oi].ok;
+          if (ok) right++;
+          if (s.flag) flags[s.flag] = ok;
+          step(oi);
+          $('#st-next')?.focus();
+        }));
+      } else {
+        $('#st-next').addEventListener('click', () => { if (si < c.steps.length - 1) { si++; step(); } else finish(); });
+      }
+    }
+
+    function finish() {
+      const prev = st.done[c.id];
+      st.flags = flags;
+      st.done[c.id] = { right: prev ? Math.max(prev.right, right) : right, last: right, at: Date.now() };
+      logAct('story', c.title, c.lf);
+      touchStreak(); save();
+      const next = STORY.chapters[ci + 1];
+      const later = STORY.chapters.slice(ci + 1).some((x) => (x.introIf || []).some((f) => c.steps.some((s2) => s2.flag === f.flag) && (f.not ? !flags[f.flag] : flags[f.flag])));
+      render(`${head}
+        <section class="panel st-intro">
+          <span class="eyebrow">Kapitel ${ci + 1} abgeschlossen</span>
+          <h1>${right} von ${c.steps.length} Entscheidungen optimal</h1>
+          <div class="st-entry"><span class="eyebrow">Neuer Eintrag in der Akte · ${esc(c.month)}</span><p>${esc(c.note)}</p></div>
+          ${later ? '<p class="st-flash">Eine deiner Entscheidungen hat Folgen – du wirst ihr in einem späteren Kapitel wieder begegnen.</p>' : ''}
+          ${lf ? `<p class="muted small">Passt zu LF ${lf.nr}: <a href="#/lf/${lf.id}">${esc(lf.short || lf.title)}</a></p>` : ''}
+          <div class="hero-actions">
+            ${next ? `<a class="btn primary" href="#/patientin/${next.id}">Nächstes Kapitel: ${esc(next.month)}${icon.arrowR}</a>` : ''}
+            <a class="btn ${next ? 'ghost' : 'primary'}" href="#/patientin">Zur Patientenakte</a>
+          </div>
+        </section>`, 'patientin');
+    }
+
+    intro();
   }
 
   // ---------------------------------------------------------------------------
@@ -4775,6 +4902,8 @@
     [/^#\/formulare$/, viewFormHome],
     [/^#\/telefon$/, viewTelHome],
     [/^#\/hoeren$/, viewHoeren],
+    [/^#\/patientin$/, viewStoryHome],
+    [/^#\/patientin\/([\w-]+)$/, viewStory],
     [/^#\/berichtsheft$/, () => viewBericht(0)],
     [/^#\/berichtsheft\/(-?\d+)$/, viewBericht],
     [/^#\/klasse$/, () => viewKlasse('neu')],

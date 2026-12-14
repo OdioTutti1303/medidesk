@@ -1002,3 +1002,25 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .bh-chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
 .bh-chip.on::before { content: '✓ '; }
 .bh-note { margin-top: 12px; }
+
+/* Ein Jahr mit Frau Krüger */
+.st-akte { display: grid; gap: 16px; }
+.st-akte-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.st-akte-head > div { display: grid; flex: 1; }
+.st-avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #c2410c; color: #fff; font-weight: 700; }
+.st-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.st-timeline li { display: grid; grid-template-columns: 84px 1fr; gap: 12px; padding: 12px 0 12px; border-left: 3px solid var(--border); margin-left: 8px; padding-left: 14px; position: relative; }
+.st-timeline li::before { content: ''; position: absolute; left: -9px; top: 16px; width: 15px; height: 15px; border-radius: 50%; background: var(--surface); border: 3px solid var(--border); }
+.st-timeline li.done { border-left-color: var(--ok); }
+.st-timeline li.done::before { background: var(--ok); border-color: var(--ok); }
+.st-timeline li.next::before { border-color: var(--primary); }
+.st-timeline li.locked { opacity: .6; }
+.st-month { font-weight: 700; color: var(--muted); font-size: .9rem; padding-top: 1px; }
+.st-note { margin: 4px 0 2px; font-size: .92rem; }
+.st-intro { display: grid; gap: 12px; justify-items: start; }
+.st-intro h1, .st-intro p { margin: 0; }
+.st-flash { border-left: 4px solid #c2410c; background: color-mix(in srgb, #c2410c 12%, transparent); padding: 10px 12px; border-radius: 8px; }
+.st-entry { border: 1px dashed var(--border); border-radius: 10px; padding: 10px 14px; width: 100%; box-sizing: border-box; }
+.st-entry p { margin: 4px 0 0; }
+.st-q { font-size: 1.3rem; margin: 14px 0 12px; }
+@media (max-width: 640px) { .st-timeline li { grid-template-columns: 1fr; gap: 2px; } }
