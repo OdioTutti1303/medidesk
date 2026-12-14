@@ -1229,3 +1229,18 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .wz-table tr.bad td:nth-child(2) { color: var(--bad); font-weight: 700; }
 .wz-table tr.ok td:nth-child(2) { color: var(--ok); font-weight: 700; }
 .pill.wz-p1 { background: color-mix(in srgb, var(--bad) 20%, transparent); color: var(--bad); }
+
+/* Mehrsprachig */
+.sp-langs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+.sp-langs small { color: var(--muted); font-weight: 400; }
+.sp-note { font-size: .86rem; color: var(--muted); border-left: 3px solid var(--warn); padding: 6px 10px; margin: 0 0 14px; }
+.sp-group { margin-bottom: 16px; }
+.sp-list { display: grid; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.sp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.sp-row:last-child { border-bottom: 0; }
+.sp-de { font-weight: 600; }
+.sp-tr[dir="rtl"] { text-align: right; font-size: 1.08rem; }
+.sp-say { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--primary); display: grid; place-items: center; cursor: pointer; }
+.sp-say svg { width: 18px; height: 18px; }
+.sp-ask { font-size: 1.8rem; margin: 18px 0 4px; }
+@media (max-width: 560px) { .sp-row { grid-template-columns: auto 1fr; } .sp-tr { grid-column: 2; } }

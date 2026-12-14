@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null, sprache: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -241,6 +241,7 @@
         <a class="quick-card" href="#/impfen"><span class="qi" style="--c:#a16207">${icon.check}</span><span><strong>Impfplan-Detektiv</strong><small>Impfpass lesen: Was ist fällig?</small></span></a>
         <a class="quick-card" href="#/ablaeufe"><span class="qi" style="--c:#be123c">${icon.flag}</span><span><strong>Abläufe sortieren</strong><small>Blutentnahme, EKG & Co. Schritt für Schritt</small></span></a>
         <a class="quick-card" href="#/wartezimmer"><span class="qi" style="--c:#7c3aed">${icon.flag}</span><span><strong>Wartezimmer-Manager</strong><small>Echtzeit: Räume belegen, Notfälle erkennen</small></span></a>
+        <a class="quick-card" href="#/sprachen"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Mehrsprachig</strong><small>Praxiswörter auf Türkisch, Arabisch, Ukrainisch, Russisch, Polnisch</small></span></a>
         <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
@@ -3898,7 +3899,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', wz: 'Patientenfluss am Empfang organisiert', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', sprache: 'Praxiswörter mehrsprachig geübt', wz: 'Patientenfluss am Empfang organisiert', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -5031,6 +5032,81 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Mehrsprachig: Praxiswörter mit Übersetzung, Aussprache und Quiz
+  // ---------------------------------------------------------------------------
+  const SPR = window.MFA_SPRACHEN || { langs: [], groups: [] };
+  const sprIdx = (lang) => 1 + SPR.langs.findIndex((l) => l.id === lang);
+  const sprLang = () => SPR.langs.find((l) => l.id === (S.sprache && S.sprache.lang)) || SPR.langs[0];
+
+  function viewSprachen() {
+    const L = sprLang(); const li = sprIdx(L.id);
+    const st = S.sprache || {};
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Mehrsprachig']])}
+      <h1>Mehrsprachig: Praxiswörter</h1>
+      <p class="lead">Die wichtigsten Wörter und Sätze aus dem Praxisalltag – auf Deutsch zum Anhören und mit Übersetzung. Zum Lernen, wenn Deutsch nicht deine erste Sprache ist, und als Hilfe am Empfang, wenn eine Patientin wenig Deutsch spricht.</p>
+      <div class="sp-langs" role="radiogroup" aria-label="Sprache wählen">
+        ${SPR.langs.map((l) => `<button type="button" class="bh-chip ${l.id === L.id ? 'on' : ''}" role="radio" aria-checked="${l.id === L.id}" data-lang="${l.id}"><span lang="${l.id}" dir="${l.dir}">${esc(l.name)}</span> <small>${esc(l.de)}</small></button>`).join('')}
+      </div>
+      <div class="hero-actions"><a class="btn primary" href="#/sprachen/quiz">Quiz: ${esc(L.de)} ↔ Deutsch${icon.arrowR}</a>${st.best && st.best[L.id] != null ? `<span class="pill ${st.best[L.id] >= 90 ? 'ok' : ''}">Bestes Quiz: ${st.best[L.id]} %</span>` : ''}</div>
+      <p class="sp-note">Die Übersetzungen sind sorgfältig erstellt, aber nicht von Muttersprachlerinnen und Muttersprachlern geprüft. Für Aufklärungsgespräche, Einwilligungen und Diagnosen gilt: professionell dolmetschen lassen – nicht mit Wortlisten.</p>
+      ${SPR.groups.map((g) => `<section class="sp-group"><h2 class="section-title">${esc(g.title)}</h2><div class="sp-list">
+        ${g.words.map((w, wi) => `<div class="sp-row"><button type="button" class="sp-say" data-say="${esc(w[0])}" aria-label="„${esc(w[0])}“ vorlesen" ${canSpeak ? '' : 'hidden'}>${speakerIcon}</button><span class="sp-de">${esc(w[0])}</span><span class="sp-tr" lang="${L.id}" dir="${L.dir}">${esc(w[li])}</span></div>`).join('')}
+      </div></section>`).join('')}
+    `, 'sprachen');
+    $$('[data-lang]', view).forEach((b) => b.addEventListener('click', () => { S.sprache = { ...(S.sprache || {}), lang: b.dataset.lang }; save(); viewSprachen(); $(`[data-lang="${b.dataset.lang}"]`)?.focus(); }));
+    $$('[data-say]', view).forEach((b) => b.addEventListener('click', () => speakText(b.dataset.say, { rate: 0.9 })));
+  }
+
+  function viewSprQuiz() {
+    const L = sprLang(); const li = sprIdx(L.id);
+    const pool = SPR.groups.filter((g) => g.id !== 'saetze').flatMap((g) => g.words);
+    const qs = shuffle(pool).slice(0, 10).map((w, i) => {
+      const toDe = i % 2 === 0; // abwechselnd: Übersetzung → Deutsch, Deutsch → Übersetzung
+      const others = shuffle(pool.filter((x) => x !== w)).slice(0, 3);
+      const opts = shuffle([w, ...others]);
+      return { w, toDe, opts, right: opts.indexOf(w) };
+    });
+    let i = 0; let ok = 0; let picked = null;
+
+    function draw() {
+      if (i >= qs.length) return done();
+      const q = qs[i];
+      const ask = q.toDe ? `<span lang="${L.id}" dir="${L.dir}">${esc(q.w[li])}</span>` : esc(q.w[0]);
+      render(`
+        ${crumbs([['#/sprachen', 'Mehrsprachig'], [null, `Quiz ${L.de}`]])}
+        <div class="quiz-top"><span class="muted small">Frage ${i + 1} von ${qs.length}</span><span class="muted small">${ok} richtig</span></div>
+        ${progressBar(pct(i, qs.length))}
+        <h1 class="sp-ask">${ask}</h1>
+        <p class="muted">${q.toDe ? 'Welches deutsche Wort ist gemeint?' : `Was heißt das auf ${esc(L.de)}?`}</p>
+        <div class="options">${q.opts.map((o, k) => { const cls = picked == null ? '' : k === q.right ? 'correct' : k === picked ? 'wrong' : ''; return `<button class="option ${cls}" type="button" data-k="${k}" ${picked != null ? 'disabled' : ''}><span class="key">${'ABCD'[k]}</span>${q.toDe ? `<span>${esc(o[0])}</span>` : `<span lang="${L.id}" dir="${L.dir}">${esc(o[li])}</span>`}</button>`; }).join('')}</div>
+        ${picked != null ? `<div class="quiz-actions">${canSpeak ? `<button class="btn ghost" id="sp-say" type="button">${speakerIcon} Deutsch anhören</button>` : ''}<button class="btn primary" id="sp-next" type="button">${i + 1 < qs.length ? 'Weiter' : 'Auswertung'}${icon.arrowR}</button></div>` : ''}
+      `, 'sprachen');
+      $$('[data-k]', view).forEach((b) => b.addEventListener('click', () => { picked = +b.dataset.k; if (picked === q.right) ok += 1; draw(); $('#sp-next')?.focus(); }));
+      $('#sp-say')?.addEventListener('click', () => speakText(q.w[0], { rate: 0.9 }));
+      $('#sp-next')?.addEventListener('click', () => { i += 1; picked = null; draw(); });
+    }
+
+    function done() {
+      const score = pct(ok, qs.length);
+      const best = { ...((S.sprache && S.sprache.best) || {}) };
+      best[L.id] = Math.max(best[L.id] || 0, score);
+      S.sprache = { ...(S.sprache || {}), lang: L.id, best };
+      logAct('sprache', `Praxiswörter ${L.de}–Deutsch geübt`, 'lf02');
+      touchStreak(); save();
+      render(`
+        ${crumbs([['#/sprachen', 'Mehrsprachig'], [null, 'Auswertung']])}
+        <h1>${ok} von ${qs.length} richtig</h1>
+        <div class="feedback ${score >= 80 ? 'ok' : 'bad'}"><strong>${score >= 80 ? 'Sehr gut!' : 'Weiter üben – die Wörter kommen im Alltag ständig vor.'} (${score} %)</strong></div>
+        <div class="hero-actions"><button class="btn primary" id="sp-again" type="button">Neues Quiz</button><a class="btn" href="#/sprachen">Zur Wortliste</a></div>
+      `, 'sprachen');
+      $('#sp-again').addEventListener('click', viewSprQuiz);
+    }
+
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -5808,6 +5884,8 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/sprachen$/, viewSprachen],
+    [/^#\/sprachen\/quiz$/, viewSprQuiz],
     [/^#\/wartezimmer$/, viewWz],
     [/^#\/ablaeufe$/, viewAblHome],
     [/^#\/ablaeufe\/([\w-]+)$/, viewAbl],
