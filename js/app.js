@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '' });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -243,6 +243,7 @@
         <a class="quick-card" href="#/beschriften"><span class="qi" style="--c:#be185d">${icon.quiz}</span><span><strong>Abbildungen beschriften</strong><small>Herz, EKG, Haut, Verdauung u. v. m. selbst beschriften</small></span></a>
         <a class="quick-card" href="#/merken"><span class="qi" style="--c:#0e7490">${icon.cards}</span><span><strong>Merk-Trainer</strong><small>Normwerte und Fachbegriffe in kurzen Runden</small></span></a>
         <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
+        <a class="quick-card" href="#/klasse"><span class="qi" style="--c:#334155">${icon.book}</span><span><strong>Für Lehrkräfte</strong><small>Test als Link an die Klasse, Ergebnisse auswerten</small></span></a>
         <a class="quick-card" href="#/glossar"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Fachsprache</strong><small>${glossary.length} medizinische Begriffe</small></span></a>
       </section>
 
@@ -2881,13 +2882,14 @@
     </section>`;
   }
 
-  function bindShare() {
+  function bindShare(shareText) {
     const btn = $('#duel-copy'); const inp = $('#duel-url');
     if (!btn || !inp) return;
     btn.addEventListener('click', async () => {
       const url = inp.value;
+      const isUrl = /^https?:/.test(url);
       if (navigator.share) {
-        try { await navigator.share({ title: 'MediDesk-Duell', text: 'Ich fordere dich heraus – 10 MFA-Fragen:', url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+        try { await navigator.share(isUrl ? { title: 'MediDesk', text: shareText || 'Ich fordere dich heraus – 10 MFA-Fragen:', url } : { title: 'MediDesk', text: `${shareText || ''} ${url}`.trim() }); return; } catch (e) { if (e.name === 'AbortError') return; }
       }
       try { await navigator.clipboard.writeText(url); toast('Link kopiert – jetzt z. B. per Messenger schicken.'); }
       catch (e) { inp.select(); toast('Bitte den markierten Link kopieren.'); }
@@ -3439,6 +3441,184 @@
     }
 
     ringing();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Klassen-Link: Lehrkraft erstellt einen Test als Link, Lernende schicken
+  // einen Ergebniscode zurück, die Lehrkraft wertet alle Codes gemeinsam aus.
+  // Alles steckt in Links und Codes – kein Server, keine Anmeldung.
+  // ---------------------------------------------------------------------------
+  const KL_PREFIX = 'K1.';
+  const klEncode = (o) => b64u.enc(JSON.stringify(o));
+  function klDecodeTest(code) {
+    try {
+      const d = JSON.parse(b64u.dec(code));
+      if (d.v !== 1 || !d.id || !Array.isArray(d.q)) return null;
+      d.qs = d.q.map((x) => qById.get(x)).filter((q) => q && !q.type);
+      return d.qs.length === d.q.length && d.qs.length >= 3 ? d : null;
+    } catch (e) { return null; }
+  }
+  function klDecodeResults(text) {
+    const out = [];
+    (text.match(/K1\.[A-Za-z0-9_-]+/g) || []).forEach((c) => {
+      try {
+        const r = JSON.parse(b64u.dec(c.slice(KL_PREFIX.length)));
+        if (r && r.i && typeof r.r === 'string') out.push(r);
+      } catch (e) { /* ungültigen Code überspringen */ }
+    });
+    return out;
+  }
+  const klLink = (t) => `${location.origin}${location.pathname}#/klasse/test/${klEncode({ v: 1, id: t.id, t: t.t, q: t.q, m: t.m })}`;
+
+  function viewKlasse(tab) {
+    tab = tab || 'neu';
+    const tests = S.klassen || [];
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Für Lehrkräfte']])}
+      <h1>Klassen-Link für Lehrkräfte</h1>
+      <p class="lead">Stellen Sie einen Test zusammen und teilen Sie den Link mit der Klasse. Die Lernenden bekommen am Ende einen Ergebniscode, den sie Ihnen schicken. Fügen Sie alle Codes ein – Sie sehen sofort, welche Fragen und Lernfelder die Klasse schon beherrscht.</p>
+      <div class="kl-tabs" role="tablist">
+        <a role="tab" href="#/klasse" aria-selected="${tab === 'neu'}" class="${tab === 'neu' ? 'on' : ''}">Test erstellen</a>
+        <a role="tab" href="#/klasse/auswertung" aria-selected="${tab === 'auswertung'}" class="${tab === 'auswertung' ? 'on' : ''}">Auswerten${tests.length ? ` (${tests.length})` : ''}</a>
+      </div>
+      ${tab === 'neu' ? `
+        <section class="panel kl-form">
+          <label>Titel des Tests <input id="kl-title" type="text" maxlength="60" placeholder="z. B. MFA 10b – Herz-Kreislauf"></label>
+          <fieldset class="kl-lfs"><legend>Lernfelder</legend>
+            ${LF.map((lf) => `<label class="kl-lf"><input type="checkbox" value="${lf.id}"> <span>LF ${lf.nr}: ${esc(lf.short || lf.title)}</span></label>`).join('')}
+          </fieldset>
+          <div class="kl-row">
+            <label>Anzahl Fragen <select id="kl-n"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
+            <label>Modus <select id="kl-m"><option value="exam">Test – Lösungen erst am Ende</option><option value="practice">Übung – Rückmeldung nach jeder Frage</option></select></label>
+          </div>
+          <button class="btn primary" id="kl-make" type="button">Link erstellen</button>
+          <div id="kl-out"></div>
+          <p class="muted small">Datenschutz: Es gibt keinen Server. Der Test steckt im Link, die Ergebnisse in den Codes, die die Lernenden Ihnen selbst schicken. Die Auswertung bleibt auf diesem Gerät.</p>
+        </section>` : klEvalHtml(tests)}
+    `, 'klasse');
+    if (tab === 'neu') bindKlMake(); else bindKlEval(tests);
+  }
+
+  function bindKlMake() {
+    $('#kl-make').addEventListener('click', () => {
+      const lfs = $$('.kl-lf input:checked', view).map((i) => i.value);
+      if (!lfs.length) { toast('Bitte mindestens ein Lernfeld wählen.'); return; }
+      const pool = shuffle(duelPool().filter((q) => lfs.some((lf) => q.id.startsWith(lf + '-'))));
+      const n = Math.min(+$('#kl-n').value, pool.length);
+      const t = {
+        id: Math.random().toString(36).slice(2, 8),
+        t: ($('#kl-title').value || '').trim().slice(0, 60) || `Test vom ${new Date().toLocaleDateString('de-DE')}`,
+        q: pool.slice(0, n).map((q) => q.id), m: $('#kl-m').value, at: Date.now()
+      };
+      S.klassen = (S.klassen || []).concat(t).slice(-30); save();
+      $('#kl-out').innerHTML = `<div class="duel-share">
+        <h2>Link für „${esc(t.t)}“</h2>
+        <p>${n} Fragen · ${t.m === 'exam' ? 'Testmodus' : 'Übungsmodus'}. Teilen Sie diesen Link mit der Klasse (z. B. über die Lernplattform):</p>
+        <div class="duel-link"><input id="duel-url" type="text" readonly value="${esc(klLink(t))}" aria-label="Test-Link"><button class="btn primary" id="duel-copy" type="button">Link teilen</button></div>
+        <p class="muted small">Der Test ist auf diesem Gerät gespeichert – unter „Auswerten“ fügen Sie später die Ergebniscodes ein.</p>
+      </div>`;
+      bindShare('Test für die Klasse:');
+    });
+  }
+
+  function klEvalHtml(tests) {
+    if (!tests.length) return `<section class="panel"><p>Noch kein Test auf diesem Gerät erstellt. Sie können auch den Link eines Tests einfügen, der auf einem anderen Gerät erstellt wurde:</p>
+      <label class="kl-paste">Test-Link <input id="kl-testlink" type="text" placeholder="https://…#/klasse/test/…"></label><button class="btn" id="kl-import" type="button">Test übernehmen</button></section>`;
+    return `<section class="panel kl-form">
+      <label>Test <select id="kl-test">${tests.slice().reverse().map((t) => `<option value="${t.id}">${esc(t.t)} · ${new Date(t.at).toLocaleDateString('de-DE')} · ${t.q.length} Fragen</option>`).join('')}</select></label>
+      <label>Ergebniscodes der Lernenden <small class="muted">(beliebig viele, einfach alles einfügen)</small>
+        <textarea id="kl-codes" rows="6" placeholder="K1.eyJ…"></textarea></label>
+      <div class="kl-row"><button class="btn primary" id="kl-eval" type="button">Auswerten</button>
+        <label class="kl-paste">oder Test-Link von einem anderen Gerät <input id="kl-testlink" type="text" placeholder="https://…#/klasse/test/…"></label><button class="btn ghost" id="kl-import" type="button">Übernehmen</button></div>
+      <div id="kl-result"></div>
+    </section>`;
+  }
+
+  function bindKlEval(tests) {
+    $('#kl-import')?.addEventListener('click', () => {
+      const m = ($('#kl-testlink').value || '').match(/#\/klasse\/test\/([\w-]+)/);
+      const d = m && klDecodeTest(m[1]);
+      if (!d) { toast('Das ist kein gültiger Test-Link.'); return; }
+      if (!(S.klassen || []).some((t) => t.id === d.id)) { S.klassen = (S.klassen || []).concat({ id: d.id, t: d.t, q: d.q, m: d.m, at: Date.now() }); save(); }
+      viewKlasse('auswertung');
+      toast('Test übernommen.');
+    });
+    $('#kl-eval')?.addEventListener('click', () => {
+      const t = tests.find((x) => x.id === $('#kl-test').value);
+      const all = klDecodeResults($('#kl-codes').value);
+      const mine = all.filter((r) => r.i === t.id && r.r.length === t.q.length);
+      // gleiche Person mehrfach: letzter Code zählt
+      const byName = new Map(); mine.forEach((r) => byName.set((r.n || '?').toLowerCase(), r));
+      const res = [...byName.values()];
+      const other = all.length - mine.length;
+      if (!res.length) { $('#kl-result').innerHTML = `<p class="feedback bad">Keine passenden Codes für diesen Test gefunden${other ? ` (${other} Code(s) gehören zu einem anderen Test)` : ''}.</p>`; return; }
+      const pts = (r) => [...r.r].filter((c) => c === '1').length;
+      const n = t.q.length;
+      const avg = Math.round(res.reduce((a, r) => a + pts(r), 0) / res.length / n * 100);
+      const perQ = t.q.map((id, i) => ({ q: qById.get(id), rate: Math.round(res.filter((r) => r.r[i] === '1').length / res.length * 100) }));
+      const lfs = {};
+      perQ.forEach((x) => { const lf = x.q.id.split('-')[0]; (lfs[lf] = lfs[lf] || []).push(x.rate); });
+      const csv = ['Name;Punkte;Prozent;' + t.q.map((_, i) => `F${i + 1}`).join(';')]
+        .concat(res.map((r) => `${(r.n || '').replace(/;/g, ',')};${pts(r)};${pct(pts(r), n)};${[...r.r].join(';')}`)).join('\n');
+      $('#kl-result').innerHTML = `
+        <div class="kl-sum"><span><strong>${res.length}</strong> Ergebnisse</span><span><strong>${avg} %</strong> im Schnitt</span><span><strong>${res.filter((r) => pct(pts(r), n) >= 50).length}</strong> mit mindestens 50 %</span></div>
+        ${other ? `<p class="muted small">${other} Code(s) gehörten nicht zu diesem Test und wurden ignoriert.</p>` : ''}
+        <h3>Lernende</h3>
+        <div class="table-wrap"><table class="kl-table"><thead><tr><th>Name</th><th>Punkte</th><th>%</th><th>Zeit</th></tr></thead><tbody>
+          ${res.sort((a, b) => pts(b) - pts(a)).map((r) => `<tr><td>${esc(r.n || '–')}</td><td>${pts(r)} / ${n}</td><td>${progressBar(pct(pts(r), n), rateColor(pct(pts(r), n)))}</td><td>${Math.floor((r.s || 0) / 60)}:${pad2((r.s || 0) % 60)}</td></tr>`).join('')}
+        </tbody></table></div>
+        <h3>Nach Lernfeldern</h3>
+        <ul class="ready-list">${Object.entries(lfs).map(([lf, rates]) => { const v = Math.round(rates.reduce((a, b) => a + b, 0) / rates.length); const L = lfById.get(lf); return `<li><span class="ready-name">LF ${L.nr} <small class="muted">${esc(L.short || '')}</small></span><span class="ready-bar">${progressBar(v, rateColor(v))}</span><span class="ready-score">${v} %</span><small class="muted ready-cov">${rates.length} Frage${rates.length === 1 ? '' : 'n'}</small></li>`; }).join('')}</ul>
+        <h3>Diese Fragen sollten Sie besprechen</h3>
+        <ol class="kl-qs">${perQ.map((x, i) => ({ ...x, i })).sort((a, b) => a.rate - b.rate).slice(0, 5).map((x) => `<li><strong>${x.rate} % richtig</strong> – F${x.i + 1}: ${esc(x.q.q)}<br><small class="muted">Richtig: ${esc(x.q.correct.map((c) => x.q.options[c]).join(' / '))}</small></li>`).join('')}</ol>
+        <button class="btn" id="kl-csv" type="button">Als Tabelle (CSV) herunterladen</button>`;
+      $('#kl-csv').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = `${t.t.replace(/[^\wäöüÄÖÜß -]/g, '').trim() || 'Test'}.csv`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+    });
+  }
+
+  function viewKlasseTest(code) {
+    const d = klDecodeTest(code);
+    if (!d) {
+      render(`${crumbs([['#/', 'Übersicht'], [null, 'Klassen-Test']])}<section class="panel"><h1>Dieser Test-Link funktioniert nicht</h1><p>Der Link ist unvollständig oder stammt aus einer älteren Version. Bitte frage deine Lehrkraft nach einem neuen Link.</p></section>`, 'klasse');
+      return;
+    }
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Klassen-Test']])}
+      <section class="panel duel-invite">
+        <span class="eyebrow">Test deiner Lehrkraft</span>
+        <h1>${esc(d.t)}</h1>
+        <p class="lead">${d.q.length} Fragen · ${d.m === 'exam' ? 'Die Lösungen siehst du am Ende.' : 'Nach jeder Frage siehst du die Lösung.'} Danach bekommst du einen Ergebniscode, den du deiner Lehrkraft schickst.</p>
+        <label class="duel-name">Dein Name <small class="muted">(so, wie deine Lehrkraft dich kennt)</small>
+          <input id="kl-name" type="text" maxlength="40" autocomplete="name" value="${esc(S.klName || '')}"></label>
+        <button class="btn primary" id="kl-start" type="button">Test starten</button>
+      </section>
+    `, 'klasse');
+    $('#kl-start').addEventListener('click', () => {
+      const name = ($('#kl-name').value || '').trim().slice(0, 40);
+      if (!name) { toast('Bitte gib deinen Namen ein.'); $('#kl-name').focus(); return; }
+      S.klName = name; save();
+      let codeOut = '';
+      runQuiz({
+        title: d.t, questions: d.qs, mode: d.m === 'exam' ? 'exam' : 'practice', back: '#/',
+        crumbItems: [['#/', 'Übersicht'], [null, d.t]], navKey: 'klasse',
+        restart: () => viewKlasseTest(code),
+        onFinish: ({ perItem, seconds }) => { codeOut = KL_PREFIX + klEncode({ i: d.id, n: name, r: perItem.map((x) => (x ? '1' : '0')).join(''), s: seconds }); },
+        resultNote: () => {
+          queueMicrotask(() => bindShare('Mein Ergebniscode:'));
+          return `<section class="panel duel-share">
+            <h2>Dein Ergebniscode</h2>
+            <p>Schick diesen Code an deine Lehrkraft (z. B. über die Lernplattform oder per Mail):</p>
+            <div class="duel-link"><input id="duel-url" type="text" readonly value="${esc(codeOut)}" aria-label="Ergebniscode"><button class="btn primary" id="duel-copy" type="button">Code teilen</button></div>
+            <p class="muted small">Der Code enthält deinen Namen, welche Fragen du richtig hattest und deine Zeit – sonst nichts.</p>
+          </section>`;
+        }
+      });
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -4211,6 +4391,9 @@
     [/^#\/suchbild$/, viewSuchHome],
     [/^#\/formulare$/, viewFormHome],
     [/^#\/telefon$/, viewTelHome],
+    [/^#\/klasse$/, () => viewKlasse('neu')],
+    [/^#\/klasse\/auswertung$/, () => viewKlasse('auswertung')],
+    [/^#\/klasse\/test\/([\w-]+)$/, viewKlasseTest],
     [/^#\/telefon\/([\w-]+)$/, viewTel],
     [/^#\/formulare\/([\w-]+)$/, viewForm],
     [/^#\/suchbild\/([\w-]+)$/, viewSuch],

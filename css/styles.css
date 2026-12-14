@@ -930,3 +930,26 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .tel-fb.ok svg { color: var(--ok); }
 .tel-fb.bad svg { color: var(--bad); }
 .qi svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Klassen-Link */
+.kl-tabs { display: flex; gap: 6px; margin: 16px 0; border-bottom: 1px solid var(--border); }
+.kl-tabs a { padding: 10px 14px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.kl-tabs a.on { color: var(--primary); border-bottom-color: var(--primary); }
+.kl-form { display: grid; gap: 14px; }
+.kl-form > label, .kl-row label, .kl-paste { display: grid; gap: 6px; font-weight: 600; }
+.kl-form input[type=text], .kl-form select, .kl-form textarea, .kl-paste input { font: inherit; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.kl-form textarea { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; resize: vertical; }
+.kl-lfs { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; margin: 0; }
+.kl-lfs legend { font-weight: 600; padding: 0 6px; }
+.kl-lf { display: flex; gap: 8px; align-items: center; font-weight: 400; cursor: pointer; }
+.kl-lf input { width: 18px; height: 18px; accent-color: var(--primary); }
+.kl-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+.kl-row .kl-paste { flex: 1 1 240px; }
+.kl-form > .btn { justify-self: start; }
+.kl-sum { display: flex; flex-wrap: wrap; gap: 10px 24px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.kl-sum strong { font-size: 1.3rem; }
+.kl-table { width: 100%; border-collapse: collapse; }
+.kl-table th, .kl-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.kl-table td:nth-child(3) { min-width: 120px; }
+.kl-qs { display: grid; gap: 10px; padding-left: 20px; }
+#kl-result h3 { margin: 18px 0 8px; }
