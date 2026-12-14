@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/formulare"><span class="qi" style="--c:#be123c">${icon.book}</span><span><strong>Formular-Trainer</strong><small>Überweisung, AU, Rezept richtig ausfüllen</small></span></a>
         <a class="quick-card" href="#/suchbild"><span class="qi" style="--c:#b45309">${icon.quiz}</span><span><strong>Fehlersuchbilder</strong><small>Hygiene- und Datenschutzfehler in der Praxis finden</small></span></a>
         <a class="quick-card" href="#/duell"><span class="qi" style="--c:#c2410c">${icon.flame}</span><span><strong>Duell per Link</strong><small>Fordere jemanden heraus – dieselben 10 Fragen</small></span></a>
         <a class="quick-card" href="#/beschriften"><span class="qi" style="--c:#be185d">${icon.quiz}</span><span><strong>Abbildungen beschriften</strong><small>Herz, EKG, Haut, Verdauung u. v. m. selbst beschriften</small></span></a>
@@ -3224,6 +3225,97 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Formular-Trainer: Übungsformulare nach einem Fall ausfüllen
+  // ---------------------------------------------------------------------------
+  const FORMS = (window.MFA_FORMULARE || { forms: {}, cases: [] });
+  const formOk = (want, got) => (Array.isArray(want) ? want.includes(got) : want === got);
+
+  function viewFormHome() {
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Formular-Trainer']])}
+      <h1>Formular-Trainer</h1>
+      <p class="lead">Lies den Fall und fülle das Übungsformular so aus, wie es in der Praxis richtig wäre. Die Formulare sind an die echten Vordrucke angelehnt und auf die prüfungsrelevanten Felder reduziert.</p>
+      ${Object.entries(FORMS.forms).map(([fk, f]) => `
+        <section class="panel form-group">
+          <h2>${esc(f.title)} <small class="muted">angelehnt an ${esc(f.muster)}</small></h2>
+          <ul class="form-cases">
+            ${FORMS.cases.filter((c) => c.form === fk).map((c) => {
+              const st = (S.formular || {})[c.id];
+              return `<li><a href="#/formulare/${c.id}">${esc(c.title)}</a>${st ? ` <span class="pill ${st.best === 100 ? 'ok' : ''}">${st.best === 100 ? icon.check : ''}${st.best} %</span>` : ''}</li>`;
+            }).join('')}
+          </ul>
+        </section>`).join('')}
+    `, 'formulare');
+  }
+
+  function viewForm(id) {
+    const ci = FORMS.cases.findIndex((c) => c.id === id);
+    const c = FORMS.cases[ci];
+    if (!c) return notFound();
+    const f = FORMS.forms[c.form];
+    let vals; let checked;
+    const reset = () => { vals = {}; f.fields.forEach((fd) => { vals[fd.k] = fd.type === 'check' ? false : null; }); checked = false; };
+    reset();
+    const next = FORMS.cases[ci + 1];
+
+    function fieldHtml(fd) {
+      const want = c.values[fd.k];
+      const ok = checked && formOk(want, vals[fd.k]);
+      const cls = checked ? (ok ? 'ok' : 'bad') : '';
+      const sol = checked && !ok ? `<span class="form-sol">${icon.check} Richtig: ${fd.type === 'check' ? (want ? 'ankreuzen' : 'nicht ankreuzen') : esc([].concat(want)[0])}</span>` : '';
+      if (fd.type === 'check') {
+        return `<label class="form-field form-check ${cls}"><input type="checkbox" data-f="${fd.k}" ${vals[fd.k] ? 'checked' : ''} ${checked ? 'disabled' : ''}><span class="form-box" aria-hidden="true"></span><span>${esc(fd.label)}</span>${sol}</label>`;
+      }
+      if (fd.type === 'date') {
+        return `<label class="form-field form-date ${cls}"><span class="form-label">${esc(fd.label)}</span>
+          <select data-f="${fd.k}" ${checked ? 'disabled' : ''}><option value="">– Datum wählen –</option>${f.dates.map((d) => `<option ${vals[fd.k] === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${sol}</label>`;
+      }
+      return `<fieldset class="form-field form-choice ${cls}"><legend class="form-label">${esc(fd.label)}</legend>
+        <div class="form-opts">${fd.options.map((o) => `<label class="form-opt"><input type="radio" name="f-${fd.k}" data-f="${fd.k}" value="${esc(o)}" ${vals[fd.k] === o ? 'checked' : ''} ${checked ? 'disabled' : ''}><span>${esc(o)}</span></label>`).join('')}</div>${sol}</fieldset>`;
+    }
+
+    function draw() {
+      const right = f.fields.filter((fd) => formOk(c.values[fd.k], vals[fd.k])).length;
+      const open = f.fields.filter((fd) => fd.type !== 'check' && vals[fd.k] === null).length;
+      render(`
+        ${crumbs([['#/formulare', 'Formular-Trainer'], [null, c.title]])}
+        <h1>${esc(c.title)}</h1>
+        <section class="panel form-case"><span class="eyebrow">Fall</span><p>${esc(c.text)}</p></section>
+        <section class="form-sheet form-${c.form}" aria-label="Übungsformular ${esc(f.title)}">
+          <div class="form-head"><strong>${esc(f.title)}</strong><span>Übungsformular · angelehnt an ${esc(f.muster)}</span></div>
+          <div class="form-patient"><span>Name, Vorname des Versicherten</span><span>Kostenträger / Versichertennr.</span><span>Datum</span></div>
+          <div class="form-body">${f.fields.map(fieldHtml).join('')}</div>
+        </section>
+        ${checked ? `
+          <div class="feedback ${right === f.fields.length ? 'ok' : 'bad'}" role="status">
+            <strong>${right} von ${f.fields.length} Feldern richtig.</strong>
+            <ul class="form-expl">${Object.entries(c.expl).map(([k, t]) => `<li><strong>${esc(f.fields.find((fd) => fd.k === k)?.label || k)}:</strong> ${esc(t)}</li>`).join('')}</ul>
+          </div>
+          <div class="hero-actions"><button class="btn" id="form-again" type="button">Noch einmal</button>${next ? `<a class="btn primary" href="#/formulare/${next.id}">Nächster Fall${icon.arrowR}</a>` : '<a class="btn primary" href="#/formulare">Zur Übersicht</a>'}</div>`
+        : `<div class="quiz-actions"><span class="muted small">${open ? `Noch ${open} Feld${open === 1 ? '' : 'er'} offen` : 'Alles ausgefüllt'}</span><button class="btn primary" id="form-check" type="button" ${open ? 'disabled' : ''}>Prüfen</button></div>`}
+      `, 'formulare');
+      if (checked) { $('#form-again').addEventListener('click', () => { reset(); draw(); }); return; }
+      $$('[data-f]', view).forEach((el) => el.addEventListener('change', () => {
+        const k = el.dataset.f;
+        vals[k] = el.type === 'checkbox' ? el.checked : el.value || null;
+        const focusSel = el.type === 'radio' ? `[name="f-${k}"][value="${CSS.escape(el.value)}"]` : `[data-f="${k}"]`;
+        draw();
+        $(focusSel)?.focus();
+      }));
+      $('#form-check').addEventListener('click', () => {
+        checked = true;
+        const score = pct(f.fields.filter((fd) => formOk(c.values[fd.k], vals[fd.k])).length, f.fields.length);
+        S.formular = S.formular || {};
+        const prev = S.formular[id] || { best: 0, rounds: 0 };
+        S.formular[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+        touchStreak(); save();
+        draw();
+      });
+    }
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -3991,6 +4083,8 @@
     [/^#\/beschriften$/, viewLabelHome],
     [/^#\/duell$/, viewDuelHome],
     [/^#\/suchbild$/, viewSuchHome],
+    [/^#\/formulare$/, viewFormHome],
+    [/^#\/formulare\/([\w-]+)$/, viewForm],
     [/^#\/suchbild\/([\w-]+)$/, viewSuch],
     [/^#\/duell\/([\w-]+)$/, viewDuel],
     [/^#\/beschriften\/([\w-]+)$/, viewLabel],
