@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -239,6 +239,7 @@
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
         <a class="quick-card" href="#/impfen"><span class="qi" style="--c:#a16207">${icon.check}</span><span><strong>Impfplan-Detektiv</strong><small>Impfpass lesen: Was ist fällig?</small></span></a>
+        <a class="quick-card" href="#/ablaeufe"><span class="qi" style="--c:#be123c">${icon.flag}</span><span><strong>Abläufe sortieren</strong><small>Blutentnahme, EKG & Co. Schritt für Schritt</small></span></a>
         <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
@@ -3896,7 +3897,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', impf: 'Impfpässe geprüft (STIKO)'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4799,6 +4800,82 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Abläufe sortieren: Arbeitsschritte in die richtige Reihenfolge tippen
+  // ---------------------------------------------------------------------------
+  const ABL = window.MFA_ABLAEUFE || [];
+
+  // Längste Teilfolge in richtiger Reihenfolge – ein einzelner verrutschter Schritt kostet nur einen Punkt
+  function ablInOrder(seq) {
+    const n = seq.length; const len = Array(n).fill(1); const prev = Array(n).fill(-1);
+    for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) if (seq[j] < seq[i] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
+    let best = 0; for (let i = 1; i < n; i++) if (len[i] > len[best]) best = i;
+    const keep = new Set(); for (let i = n ? best : -1; i >= 0; i = prev[i]) keep.add(i);
+    return keep;
+  }
+
+  function viewAblHome() {
+    const st = S.abl || {};
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Abläufe sortieren']])}
+      <h1>Abläufe sortieren</h1>
+      <p class="lead">In der praktischen Prüfung zählt nicht nur, <em>was</em> du tust, sondern in welcher Reihenfolge. Bring die Arbeitsschritte in die richtige Abfolge – vertauschte Schritte, die gefährlich sind, markiert die App als kritischen Fehler.</p>
+      <div class="tel-grid">
+        ${ABL.map((a) => { const r = st[a.id]; return `<a class="tel-card" href="#/ablaeufe/${a.id}"><span class="tel-ic">${icon.flag}</span><span><strong>${esc(a.title)}</strong><small class="muted">${a.steps.length} Schritte · LF ${lfById.get(a.lf) ? lfById.get(a.lf).nr : ''}</small>${r ? `<span class="pill ${r.best === 100 ? 'ok' : ''}">Bestes: ${r.best} %</span>` : ''}</span></a>`; }).join('')}
+      </div>
+      <p class="muted small">Die Abläufe sind die üblichen Lehrbuch-Reihenfolgen. In deiner Praxis kann es kleine Abweichungen geben – richte dich dort nach dem Hygieneplan und den Standards deiner Praxis.</p>
+    `, 'ablaeufe');
+  }
+
+  function viewAbl(id) {
+    const ai = ABL.findIndex((a) => a.id === id);
+    const a = ABL[ai];
+    if (!a) return notFound();
+    const pool = shuffle(range(a.steps.length));
+    const placed = [];
+    let checked = false;
+    const next = ABL[ai + 1];
+
+    function draw() {
+      const keep = checked ? ablInOrder(placed) : new Set();
+      const crit = checked ? a.rules.filter(([x, y]) => placed.indexOf(x) > placed.indexOf(y)) : [];
+      const score = checked ? Math.max(0, pct(keep.size, a.steps.length) - crit.length * 10) : 0;
+      render(`
+        ${crumbs([['#/ablaeufe', 'Abläufe sortieren'], [null, a.title]])}
+        <h1>${esc(a.title)}</h1>
+        <p class="muted">${checked ? '' : 'Tippe die Schritte in der richtigen Reihenfolge an. Ein Tipp auf einen eingeordneten Schritt legt ihn zurück.'}</p>
+        <ol class="ab-list">
+          ${placed.map((si, pos) => `<li><button type="button" class="ab-step placed ${checked ? (keep.has(pos) ? 'ok' : 'bad') : ''}" data-back="${pos}" ${checked ? 'disabled' : ''}><span class="ab-nr">${pos + 1}</span><span>${esc(a.steps[si])}</span>${checked && !keep.has(pos) ? `<small class="ab-sol">gehört an Stelle ${si + 1}</small>` : ''}</button></li>`).join('')}
+          ${!checked ? range(a.steps.length - placed.length).map((k) => `<li><span class="ab-slot"><span class="ab-nr">${placed.length + k + 1}</span></span></li>`).join('') : ''}
+        </ol>
+        ${!checked && pool.length ? `<h2 class="section-title">Noch einzuordnen</h2><div class="ab-pool">${pool.map((si) => `<button type="button" class="ab-step" data-take="${si}">${esc(a.steps[si])}</button>`).join('')}</div>` : ''}
+        ${!checked && !pool.length ? '<div class="quiz-actions"><button class="btn primary" id="ab-check" type="button">Reihenfolge prüfen</button></div>' : ''}
+        ${checked ? `<div class="feedback ${score === 100 ? 'ok' : 'bad'}" role="status"><strong>${score === 100 ? 'Perfekt – alles in der richtigen Reihenfolge!' : `${keep.size} von ${a.steps.length} Schritten in richtiger Abfolge${crit.length ? ` · ${crit.length} kritische${crit.length === 1 ? 'r' : ''} Fehler` : ''} (${score} %)`}</strong></div>
+          ${crit.length ? `<div class="panel ab-crit"><h2 class="section-title">Kritisch vertauscht</h2><ul>${crit.map(([x, y, why]) => `<li><strong>„${esc(a.steps[x])}“</strong> muss vor <strong>„${esc(a.steps[y])}“</strong> kommen. ${esc(why)}</li>`).join('')}</ul></div>` : ''}
+          ${score < 100 ? `<details class="panel"><summary><strong>Richtige Reihenfolge anzeigen</strong></summary><ol class="ab-right">${a.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}
+          <div class="hero-actions"><button class="btn" id="ab-again" type="button">Noch einmal</button>${next ? `<a class="btn primary" href="#/ablaeufe/${next.id}">Nächster Ablauf${icon.arrowR}</a>` : '<a class="btn primary" href="#/ablaeufe">Alle Abläufe</a>'}</div>` : ''}
+      `, 'ablaeufe');
+      $$('[data-take]', view).forEach((b) => b.addEventListener('click', () => { const si = +b.dataset.take; pool.splice(pool.indexOf(si), 1); placed.push(si); draw(); ($('[data-take]') || $('#ab-check'))?.focus(); }));
+      $$('[data-back]', view).forEach((b) => b.addEventListener('click', () => { const [si] = placed.splice(+b.dataset.back, 1); pool.push(si); draw(); }));
+      $('#ab-check')?.addEventListener('click', () => { checked = true; draw(); finish(); $('.feedback')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+      $('#ab-again')?.addEventListener('click', () => viewAbl(id));
+      return score;
+    }
+
+    function finish() {
+      const keep = ablInOrder(placed);
+      const crit = a.rules.filter(([x, y]) => placed.indexOf(x) > placed.indexOf(y)).length;
+      const score = Math.max(0, pct(keep.size, a.steps.length) - crit * 10);
+      S.abl = S.abl || {};
+      const prev = S.abl[id] || { best: 0, rounds: 0 };
+      S.abl[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('abl', 'Ablauf geübt: ' + a.title, a.lf);
+      touchStreak(); save();
+    }
+
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -5576,6 +5653,8 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/ablaeufe$/, viewAblHome],
+    [/^#\/ablaeufe\/([\w-]+)$/, viewAbl],
     [/^#\/impfen$/, viewImpfHome],
     [/^#\/impfen\/([\w-]+)$/, viewImpf],
     [/^#\/spickzettel$/, viewSpick],

@@ -1180,3 +1180,21 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .im-why li.bad svg { color: var(--bad); }
 .im-rules ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
 .im-rules summary { cursor: pointer; }
+
+/* Abläufe sortieren */
+.ab-list { list-style: none; padding: 0; margin: 10px 0 16px; display: grid; gap: 6px; }
+.ab-step { width: 100%; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; text-align: left; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.ab-step:hover:not(:disabled) { border-color: var(--primary); }
+.ab-step.placed { background: var(--surface-2); }
+.ab-step.ok { border-color: var(--ok); }
+.ab-step.bad { border-color: var(--bad); }
+.ab-step:disabled { cursor: default; }
+.ab-nr { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); font-weight: 700; font-size: .85rem; }
+.ab-step.bad .ab-nr { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+.ab-sol { margin-left: auto; color: var(--bad); font-weight: 600; }
+.ab-slot { display: flex; align-items: center; padding: 8px 14px; border: 2px dashed var(--border); border-radius: 12px; min-height: 48px; }
+.ab-slot .ab-nr { background: transparent; color: var(--muted); }
+.ab-pool { display: grid; gap: 6px; margin-bottom: 14px; }
+.ab-crit { border-left: 4px solid var(--bad); }
+.ab-crit ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.ab-right { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 3px; }
