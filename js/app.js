@@ -2647,6 +2647,7 @@
       const right = placed.filter((p, i) => p !== null && names[p] === names[i]).length;
       render(`
         ${crumbs([['#/beschriften', 'Abbildungen beschriften'], [null, f.title]])}
+        <h1 class="sr-only">${esc(f.title)} beschriften</h1>
         <div class="quiz-top"><span class="eyebrow">${lfBadge(lf)} ${esc(f.title)}</span><span class="muted">${placed.filter((p) => p !== null).length} von ${names.length} gesetzt</span></div>
         <section class="panel lq">
           <div class="fig lq-fig">${svgPart}</div>
