@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
         <a class="quick-card" href="#/instrumente"><span class="qi" style="--c:#475569">${icon.check}</span><span><strong>Instrumentenkunde</strong><small>Pinzetten, Scheren, Klemmen am Bild erkennen</small></span></a>
@@ -3892,7 +3893,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4652,6 +4653,75 @@
       }
     }
     draw();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Spickzettel zum Ausdrucken: pro Lernfeld oder Normwerte, wahlweise nur die eigenen Lücken
+  // ---------------------------------------------------------------------------
+  function spickMerke(lf) {
+    const out = [];
+    lf.lessons.forEach((l) => {
+      const doc = new DOMParser().parseFromString(`<div>${l.content}</div>`, 'text/html');
+      doc.querySelectorAll('.merke').forEach((m) => { const t = m.textContent.replace(/\s+/g, ' ').trim(); if (t) out.push({ lesson: l.title, text: t.replace(/^Merke:?\s*/i, '') }); });
+    });
+    return out;
+  }
+  const spickGap = (c) => { const st = S.cards[c.id]; return !st || st.box < 3; };
+
+  function viewSpick() {
+    const o = Object.assign({ lf: LF[0].id, mode: 'alle' }, S.spick || {});
+    render(`
+      <div class="no-print">
+        ${crumbs([['#/', 'Übersicht'], [null, 'Spickzettel']])}
+        <h1>Spickzettel zum Ausdrucken</h1>
+        <p class="lead">Das Wichtigste eines Lernfelds kompakt auf Papier – für die Berufsschule, die Pinnwand oder die letzte Wiederholung vor der Prüfung. Mit „Nur meine Lücken“ kommt nur drauf, was bei dir noch nicht sitzt.</p>
+        <section class="panel sz-controls">
+          <label>Inhalt <select id="sz-lf">
+            ${LF.map((lf) => `<option value="${lf.id}" ${o.lf === lf.id ? 'selected' : ''}>LF ${lf.nr}: ${esc(lf.short || lf.title)}</option>`).join('')}
+            <option value="normwerte" ${o.lf === 'normwerte' ? 'selected' : ''}>Normwerte (alle)</option>
+          </select></label>
+          <fieldset class="sz-mode"><legend>Umfang</legend>
+            <label class="kl-lf"><input type="radio" name="sz-mode" value="alle" ${o.mode === 'alle' ? 'checked' : ''}> <span>Alles</span></label>
+            <label class="kl-lf"><input type="radio" name="sz-mode" value="luecken" ${o.mode === 'luecken' ? 'checked' : ''}> <span>Nur meine Lücken</span></label>
+          </fieldset>
+          <button class="btn primary" id="sz-print" type="button">Drucken oder als PDF speichern</button>
+        </section>
+        <p class="muted small">Tipp: Im Druckdialog kannst du „Als PDF speichern“ wählen. Vorschau:</p>
+      </div>
+      <article class="sz-sheet" id="sz-sheet"></article>
+    `, 'spickzettel');
+    const fill = () => {
+      o.lf = $('#sz-lf').value; o.mode = $('input[name="sz-mode"]:checked').value;
+      S.spick = { lf: o.lf, mode: o.mode }; save();
+      $('#sz-sheet').innerHTML = spickHtml(o);
+    };
+    $('#sz-lf').addEventListener('change', fill);
+    $$('input[name="sz-mode"]', view).forEach((r) => r.addEventListener('change', fill));
+    $('#sz-print').addEventListener('click', () => { logAct('spick', 'Spickzettel erstellt', o.lf === 'normwerte' ? null : o.lf); save(); window.print(); });
+    fill();
+  }
+
+  function spickHtml(o) {
+    const gaps = o.mode === 'luecken';
+    const date = new Date().toLocaleDateString('de-DE');
+    if (o.lf === 'normwerte') {
+      const nw = window.MFA_NORMWERTE || [];
+      const cats = [...new Set(nw.map((x) => x.cat))];
+      return `<header class="sz-head"><div><strong>Normwerte</strong><span>Erwachsene, gängige Lehrbuchwerte</span></div><span>MediDesk · ${date}</span></header>
+        <div class="sz-cols">${cats.map((c) => `<section class="sz-block"><h2>${esc(c)}</h2><dl>${nw.filter((x) => x.cat === c).map((x) => `<dt>${esc(x.q)}</dt><dd>${esc(x.options[0])}</dd>`).join('')}</dl></section>`).join('')}</div>
+        <footer class="sz-foot">Referenzbereiche unterscheiden sich je nach Labor und Methode.</footer>`;
+    }
+    const lf = lfById.get(o.lf);
+    const merke = spickMerke(lf);
+    const cards = lf.cards.filter((c) => !gaps || spickGap(c));
+    const wrong = gaps ? Object.keys(S.wrong).map((id) => qById.get(id)).filter((q) => q && q.id.startsWith(lf.id + '-') && q.options && q.correct) : [];
+    const empty = gaps && !cards.length && !wrong.length;
+    return `<header class="sz-head" style="--c:${lf.color}"><div><strong>LF ${lf.nr}: ${esc(lf.title)}</strong><span>${gaps ? 'Meine Lücken' : 'Das Wichtigste auf einen Blick'}</span></div><span>MediDesk · ${date}</span></header>
+      ${empty ? '<p class="sz-empty">Keine Lücken gefunden – alle Karteikarten dieses Lernfelds sitzen und der Fehlerkorb ist leer. Stark!</p>' : ''}
+      ${!gaps && merke.length ? `<section class="sz-block sz-merke"><h2>Merke</h2><ul>${merke.map((m) => `<li>${esc(m.text)}</li>`).join('')}</ul></section>` : ''}
+      ${cards.length ? `<section class="sz-block"><h2>${gaps ? `Karteikarten, die noch nicht sitzen (${cards.length})` : 'Fragen und Antworten'}</h2><dl class="sz-cols">${cards.map((c) => `<div class="sz-qa"><dt>${esc(c.front)}</dt><dd>${esc(c.back)}</dd></div>`).join('')}</dl></section>` : ''}
+      ${wrong.length ? `<section class="sz-block"><h2>Aus deinem Fehlerkorb (${wrong.length})</h2><dl class="sz-cols">${wrong.map((q) => `<div class="sz-qa"><dt>${esc(q.q)}</dt><dd>${esc([].concat(q.correct).map((k) => q.options[k]).join(' / '))}</dd></div>`).join('')}</dl></section>` : ''}
+      <footer class="sz-foot">Erstellt mit MediDesk. ${gaps ? 'Lücken = Karteikarten, die du noch nicht dreimal in Folge gewusst hast, und Fragen im Fehlerkorb.' : ''}</footer>`;
   }
 
   // ---------------------------------------------------------------------------
@@ -5432,6 +5502,7 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/spickzettel$/, viewSpick],
     [/^#\/verstaendlich\/([\w-]+)$/, viewVers],
     [/^#\/befund\/([\w-]+)$/, viewBefund],
     [/^#\/instrumente\/quiz$/, viewInstrQuiz],
