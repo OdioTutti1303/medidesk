@@ -151,6 +151,29 @@ window.MFA.lernfelder.push({
 </table>
 <p>Wird der <strong>Schwellenwert überschritten</strong>, muss dies auf der Rechnung <strong>schriftlich begründet</strong> werden (z. B. besondere Schwierigkeit, Zeitaufwand). Über den Höchstsatz hinaus nur mit vorheriger schriftlicher Honorarvereinbarung.</p>
 
+<figure class="fig"><svg role="img" aria-label="Abrechnungswege für gesetzlich und privat Versicherte" viewBox="0 0 640 400"><defs><marker id="abw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="fk"/></marker></defs>
+<text x="20" y="22" class="t s b">Gesetzlich versichert · Sachleistungsprinzip (EBM)</text>
+<rect x="20" y="44" width="130" height="44" rx="10" class="box"/><text x="85" y="71" class="t s b c">Patient</text>
+<rect x="255" y="44" width="130" height="44" rx="10" class="box"/><text x="320" y="71" class="t s b c">Praxis</text>
+<rect x="490" y="44" width="130" height="44" rx="10" class="box"/><text x="555" y="64" class="t s b c">KV</text><text x="555" y="80" class="t xs m c">Kassenärztl. Vereinigung</text>
+<rect x="490" y="150" width="130" height="44" rx="10" class="box"/><text x="555" y="177" class="t s b c">Krankenkasse</text>
+<line x1="152" y1="60" x2="251" y2="60" class="arw" marker-end="url(#abw)"/><text x="202" y="52" class="t xs c">eGK, Behandlung</text>
+<line x1="387" y1="60" x2="486" y2="60" class="arw" marker-end="url(#abw)"/><text x="436" y="52" class="t xs c">Quartalsabrechnung</text>
+<line x1="488" y1="78" x2="389" y2="78" class="arw" marker-end="url(#abw)"/><text x="436" y="96" class="t xs c">Honorar</text>
+<line x1="555" y1="148" x2="555" y2="92" class="arw" marker-end="url(#abw)"/><text x="562" y="124" class="t xs">Gesamtvergütung</text>
+<path d="M85 90 L85 172 L486 172" class="arw" marker-end="url(#abw)"/><text x="280" y="166" class="t xs c">Beiträge (mit dem Arbeitgeber)</text>
+<line x1="20" y1="222" x2="620" y2="222" class="dash"/>
+<text x="20" y="250" class="t s b">Privat versichert · Kostenerstattungsprinzip (GOÄ)</text>
+<rect x="20" y="272" width="130" height="44" rx="10" class="box"/><text x="85" y="299" class="t s b c">Patient</text>
+<rect x="255" y="272" width="130" height="44" rx="10" class="box"/><text x="320" y="299" class="t s b c">Praxis</text>
+<rect x="20" y="350" width="130" height="44" rx="10" class="box"/><text x="85" y="370" class="t s b c">PKV / Beihilfe</text>
+<line x1="253" y1="286" x2="154" y2="286" class="arw" marker-end="url(#abw)"/><text x="202" y="278" class="t xs c">GOÄ-Rechnung</text>
+<line x1="152" y1="304" x2="251" y2="304" class="arw" marker-end="url(#abw)"/><text x="202" y="322" class="t xs c">bezahlt</text>
+<line x1="70" y1="318" x2="70" y2="346" class="arw" marker-end="url(#abw)"/><text x="62" y="337" class="t xs e">reicht ein</text>
+<line x1="100" y1="348" x2="100" y2="320" class="arw" marker-end="url(#abw)"/><text x="108" y="337" class="t xs">erstattet</text>
+<text x="420" y="300" class="t xs m">Der Behandlungsvertrag besteht</text><text x="420" y="315" class="t xs m">zwischen Praxis und Patient –</text><text x="420" y="330" class="t xs m">die Praxis hat keinen Vertrag</text><text x="420" y="345" class="t xs m">mit der PKV.</text>
+</svg><figcaption>Wer bezahlt wen? Kassenpatienten zahlen nichts direkt an die Praxis, Privatpatienten bekommen eine Rechnung.</figcaption></figure>
+
 <h3>IGeL – Individuelle Gesundheitsleistungen</h3>
 <p>Leistungen, die nicht zum GKV-Leistungskatalog gehören (z. B. reisemedizinische Beratung, bestimmte Vorsorgeuntersuchungen). Vorher ist ein <strong>schriftlicher Behandlungsvertrag</strong> mit Kostenangabe nötig; die Abrechnung erfolgt nach GOÄ.</p>
 

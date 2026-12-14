@@ -20,6 +20,32 @@ window.MFA.lernfelder.push({
   <li><strong>Dickdarm</strong> (ca. 1,5 m): Blinddarm (<strong>Zäkum</strong>) mit Wurmfortsatz (<strong>Appendix</strong>), Grimmdarm (<strong>Kolon</strong>: aufsteigend, quer, absteigend, Sigma), Mastdarm (<strong>Rektum</strong>). Hier wird v. a. Wasser entzogen.</li>
   <li><strong>After</strong> (Anus) mit Schließmuskeln.</li>
 </ol>
+<figure class="fig"><svg role="img" aria-label="Schema des Verdauungstrakts von der Mundhöhle bis zum After" viewBox="0 0 600 540">
+<rect x="246" y="18" width="88" height="34" rx="16" class="k-pink"/>
+<path d="M290 52 C 290 90 300 120 318 150" class="tube-p"/>
+<path d="M150 150 C 200 128 270 132 312 150 C 300 190 260 222 200 226 C 160 228 140 196 150 150 Z" class="k-brown"/>
+<ellipse cx="250" cy="230" rx="15" ry="10" class="k-green"/>
+<path d="M312 146 C 380 126 430 168 414 220 C 402 258 344 268 318 246 C 336 240 362 228 366 206 C 370 184 346 170 318 176 Z" class="k-pink"/>
+<path d="M316 246 C 278 252 262 288 286 304 C 304 314 324 306 330 294" class="tube-o"/>
+<path d="M300 280 C 330 268 380 266 404 276 C 398 290 350 296 304 296 Z" class="k-yellow"/>
+<path d="M190 470 L190 332 L410 332 L410 450 C 410 476 360 470 330 476 C 310 480 300 488 300 500" class="tube-v"/>
+<line x1="300" y1="500" x2="300" y2="524" class="tube-v"/>
+<path d="M190 470 C 190 486 176 492 170 480" class="tube-v"/>
+<path d="M176 486 L166 504" class="apx"/>
+<path d="M330 296 C 360 310 370 340 340 350 C 300 362 230 340 220 370 C 212 396 380 380 380 404 C 380 430 230 410 230 432 C 230 452 320 446 340 448" class="tube-o"/>
+<line x1="246" y1="34" x2="150" y2="34" class="lead"/><text x="144" y="38" class="t s b e">Mundhöhle</text>
+<line x1="294" y1="96" x2="150" y2="96" class="lead"/><text x="144" y="92" class="t s b e">Speiseröhre</text><text x="144" y="108" class="t xs m e">Ösophagus</text>
+<line x1="170" y1="170" x2="110" y2="170" class="lead"/><text x="104" y="166" class="t s b e">Leber</text><text x="104" y="182" class="t xs m e">Hepar</text>
+<line x1="238" y1="234" x2="110" y2="234" class="lead"/><text x="104" y="238" class="t s b e">Gallenblase</text>
+<line x1="270" y1="292" x2="110" y2="292" class="lead"/><text x="104" y="288" class="t s b e">Zwölffingerdarm</text><text x="104" y="304" class="t xs m e">Duodenum</text>
+<line x1="190" y1="390" x2="110" y2="390" class="lead"/><text x="104" y="386" class="t s b e">Dickdarm</text><text x="104" y="402" class="t xs m e">Kolon (aufsteigend)</text>
+<line x1="168" y1="500" x2="110" y2="500" class="lead"/><text x="104" y="496" class="t s b e">Blinddarm</text><text x="104" y="512" class="t xs m e">mit Wurmfortsatz</text>
+<line x1="400" y1="190" x2="450" y2="190" class="lead"/><text x="456" y="186" class="t s b">Magen</text><text x="456" y="202" class="t xs m">Gaster</text>
+<line x1="404" y1="282" x2="450" y2="282" class="lead"/><text x="456" y="278" class="t s b">Bauchspeicheldrüse</text><text x="456" y="294" class="t xs m">Pankreas</text>
+<line x1="380" y1="404" x2="450" y2="404" class="lead"/><text x="456" y="400" class="t s b">Dünndarm</text><text x="456" y="416" class="t xs m">Jejunum, Ileum · 3–5 m</text>
+<line x1="410" y1="340" x2="450" y2="340" class="lead"/><text x="456" y="344" class="t s b">Querkolon</text>
+<line x1="304" y1="512" x2="450" y2="512" class="lead"/><text x="456" y="508" class="t s b">Mastdarm, After</text><text x="456" y="524" class="t xs m">Rektum, Anus</text>
+</svg><figcaption>Schematische Darstellung des Verdauungstrakts (Ansicht von vorn, Lage vereinfacht).</figcaption></figure>
 
 <h3>Verdauungsdrüsen</h3>
 <ul>
@@ -123,6 +149,19 @@ window.MFA.lernfelder.push({
 
 <h3>Body-Mass-Index (BMI)</h3>
 <p><strong>BMI = Körpergewicht (kg) ÷ Körpergröße² (m²)</strong>. Normalgewicht 18,5–24,9; Übergewicht 25–29,9; Adipositas ab 30. Beispiel: 85 kg, 1,75 m → 85 ÷ 3,0625 ≈ <strong>27,8</strong> (Übergewicht).</p>
+<figure class="fig"><svg role="img" aria-label="BMI-Skala mit den Gewichtsklassen und dem Beispielwert 27,8" viewBox="0 0 620 170">
+<rect x="40" y="60" width="74" height="34" class="k-blue"/>
+<rect x="116" y="60" width="138" height="34" class="k-green"/>
+<rect x="256" y="60" width="106" height="34" class="k-amber"/>
+<rect x="364" y="60" width="106" height="34" class="k-orange"/>
+<rect x="472" y="60" width="108" height="34" class="k-red"/>
+<g class="t xs c b"><text x="78" y="82">Untergew.</text><text x="185" y="82">Normalgewicht</text><text x="309" y="82">Übergewicht</text><text x="417" y="82">Adipositas I</text><text x="526" y="82">Adipositas II/III</text></g>
+<g class="t xs c m"><text x="116" y="114">18,5</text><text x="256" y="114">25</text><text x="364" y="114">30</text><text x="472" y="114">35</text><text x="40" y="114">15</text></g>
+<g class="ln"><line x1="116" y1="94" x2="116" y2="102"/><line x1="256" y1="94" x2="256" y2="102"/><line x1="364" y1="94" x2="364" y2="102"/><line x1="472" y1="94" x2="472" y2="102"/></g>
+<path d="M318 30 L318 56" class="pin"/><circle cx="318" cy="56" r="5" class="pinh"/>
+<text x="318" y="22" class="t s b c">Beispiel: BMI 27,8</text>
+<text x="310" y="150" class="t xs m c">BMI = Körpergewicht in kg ÷ (Körpergröße in m)²</text>
+</svg><figcaption>Einteilung nach dem BMI für Erwachsene (WHO). Adipositas Grad II ab 35, Grad III ab 40.</figcaption></figure>
 `
     },
     {

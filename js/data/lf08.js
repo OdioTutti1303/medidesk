@@ -33,6 +33,25 @@ window.MFA.lernfelder.push({
 
 <h3>Ableitende Harnwege</h3>
 <p>Nierenbecken → <strong>Harnleiter</strong> (Ureter, ca. 25–30 cm) → <strong>Harnblase</strong> (Vesica urinaria, Fassungsvermögen ca. 300–500 ml, Harndrang ab ca. 300 ml) → <strong>Harnröhre</strong> (Urethra). Die Harnröhre der Frau ist nur ca. 3–5 cm lang, die des Mannes ca. 20–25 cm – deshalb bekommen Frauen deutlich häufiger Harnwegsinfekte.</p>
+<figure class="fig"><svg role="img" aria-label="Schema der Harnorgane: Nieren, Harnleiter, Harnblase und Harnröhre" viewBox="0 0 560 390">
+<path d="M165 40 C 120 40 110 100 118 130 C 126 170 140 190 168 190 C 196 190 212 170 206 150 C 202 138 190 132 190 115 C 190 98 202 92 206 80 C 212 60 196 40 165 40 Z" class="k-red"/>
+<path d="M162 62 C 136 62 132 100 136 125 C 140 150 150 168 166 168 C 180 168 186 158 184 148 L 178 115 L 184 84 C 186 72 178 62 162 62 Z" class="k-redd"/>
+<path d="M198 106 L178 100 L178 130 L198 124 Z" class="k-amber"/>
+<path d="M395 40 C 440 40 450 100 442 130 C 434 170 420 190 392 190 C 364 190 348 170 354 150 C 358 138 370 132 370 115 C 370 98 358 92 354 80 C 348 60 364 40 395 40 Z" class="k-red"/>
+<path d="M398 62 C 424 62 428 100 424 125 C 420 150 410 168 394 168 C 380 168 374 158 376 148 L 382 115 L 376 84 C 374 72 382 62 398 62 Z" class="k-redd"/>
+<path d="M362 106 L382 100 L382 130 L362 124 Z" class="k-amber"/>
+<path d="M196 116 C 236 170 226 240 250 280" class="ureter"/>
+<path d="M364 116 C 324 170 334 240 310 280" class="ureter"/>
+<path d="M232 286 C 232 262 328 262 328 286 C 328 320 300 334 280 334 C 260 334 232 320 232 286 Z" class="k-amber"/>
+<line x1="280" y1="334" x2="280" y2="374" class="ureter"/>
+<line x1="126" y1="70" x2="70" y2="70" class="lead"/><text x="64" y="66" class="t s b e">Niere</text><text x="64" y="82" class="t xs m e">retroperitoneal</text>
+<line x1="124" y1="156" x2="70" y2="160" class="lead"/><text x="64" y="158" class="t s e">Nierenrinde</text>
+<line x1="150" y1="116" x2="70" y2="116" class="lead"/><text x="64" y="120" class="t s e">Nierenmark</text>
+<line x1="188" y1="118" x2="212" y2="204" class="lead"/><text x="214" y="216" class="t s">Nierenbecken</text>
+<line x1="336" y1="200" x2="420" y2="200" class="lead"/><text x="426" y="196" class="t s b">Harnleiter (Ureter)</text><text x="426" y="212" class="t xs m">ca. 25–30 cm</text>
+<line x1="326" y1="300" x2="420" y2="300" class="lead"/><text x="426" y="296" class="t s b">Harnblase</text><text x="426" y="312" class="t xs m">ca. 300–500 ml</text>
+<line x1="284" y1="360" x2="420" y2="360" class="lead"/><text x="426" y="356" class="t s b">Harnröhre (Urethra)</text><text x="426" y="372" class="t xs m">♀ 3–5 cm · ♂ 20–25 cm</text>
+</svg><figcaption>Der Weg des Urins: Niere → Nierenbecken → Harnleiter → Harnblase → Harnröhre.</figcaption></figure>
 
 <h3>Nierenfunktionswerte</h3>
 <ul>

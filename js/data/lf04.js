@@ -34,6 +34,23 @@ window.MFA.lernfelder.push({
 <h3>Gelenke</h3>
 <p>Man unterscheidet <strong>echte Gelenke</strong> (Diarthrosen, mit Gelenkspalt) und <strong>unechte Gelenke</strong> (Synarthrosen, z. B. Knochennähte des Schädels, Bandscheiben, Symphyse).</p>
 <p>Aufbau eines echten Gelenks: Gelenkkopf und Gelenkpfanne mit <strong>hyalinem Knorpel</strong>, <strong>Gelenkkapsel</strong>, <strong>Gelenkspalt</strong> mit <strong>Synovia</strong> (Gelenkschmiere), Bänder, ggf. Menisken (Knie) oder Schleimbeutel (Bursa).</p>
+<figure class="fig"><svg role="img" aria-label="Schematischer Aufbau eines echten Gelenks" viewBox="0 0 560 340">
+<path d="M200 130 C 200 190 320 190 320 130 L 330 200 C 310 225 210 225 190 200 Z" class="k-blue"/>
+<path d="M200 14 L200 130 C 200 190 320 190 320 130 L320 14 Z" class="k-bone"/>
+<path d="M190 330 L190 200 C 210 225 310 225 330 200 L330 330 Z" class="k-bone"/>
+<path d="M203 132 C 203 184 317 184 317 132" class="knorpel"/>
+<path d="M193 204 C 212 226 308 226 327 204" class="knorpel"/>
+<path d="M198 96 C 146 130 146 214 188 252" class="kapsel"/>
+<path d="M322 96 C 374 130 374 214 332 252" class="kapsel"/>
+<line x1="184" y1="92" x2="174" y2="260" class="band"/>
+<line x1="336" y1="92" x2="346" y2="260" class="band"/>
+<line x1="300" y1="60" x2="420" y2="60" class="lead"/><text x="426" y="56" class="t s b">Gelenkkopf</text><text x="426" y="72" class="t xs m">Knochenende (Epiphyse)</text>
+<line x1="312" y1="160" x2="420" y2="130" class="lead"/><text x="426" y="128" class="t s b">Gelenkknorpel</text><text x="426" y="144" class="t xs m">hyaliner Knorpel</text>
+<line x1="270" y1="196" x2="420" y2="190" class="lead"/><text x="426" y="186" class="t s b">Gelenkspalt</text><text x="426" y="202" class="t xs m">mit Synovia (Gelenkschmiere)</text>
+<line x1="362" y1="210" x2="420" y2="244" class="lead"/><text x="426" y="248" class="t s b">Gelenkkapsel</text>
+<line x1="300" y1="290" x2="420" y2="296" class="lead"/><text x="426" y="292" class="t s b">Gelenkpfanne</text><text x="426" y="308" class="t xs m">mit Knorpelüberzug</text>
+<line x1="176" y1="230" x2="120" y2="230" class="lead"/><text x="114" y="226" class="t s b e">Band</text><text x="114" y="242" class="t xs m e">Ligament</text>
+</svg><figcaption>Aufbau eines echten Gelenks (Diarthrose): Knorpel und Gelenkschmiere sorgen für reibungsarme Bewegung.</figcaption></figure>
 <table>
   <thead><tr><th>Gelenkform</th><th>Bewegung</th><th>Beispiel</th></tr></thead>
   <tbody>

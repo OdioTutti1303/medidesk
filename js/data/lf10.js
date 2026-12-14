@@ -18,6 +18,27 @@ window.MFA.lernfelder.push({
   <li><strong>Unterhaut (Subcutis)</strong> – Fettgewebe: Wärmeschutz, Energiespeicher, Polster</li>
 </ol>
 <p>Aufgaben: Schutz, Temperaturregulation, Sinnesorgan, Ausscheidung (Schweiß), Vitamin-D-Bildung.</p>
+<figure class="fig"><svg role="img" aria-label="Querschnitt der Haut mit Oberhaut, Lederhaut und Unterhaut" viewBox="0 0 600 310">
+<rect x="40" y="196" width="330" height="90" class="k-amber"/>
+<rect x="40" y="86" width="330" height="110" class="k-pink"/>
+<path d="M40 56 Q60 48 80 56 T120 56 T160 56 T200 56 T240 56 T280 56 T320 56 T360 56 L370 56 L370 86 Q350 94 330 86 T290 86 T250 86 T210 86 T170 86 T130 86 T90 86 T50 86 L40 86 Z" class="k-orange"/>
+<g class="fatc"><circle cx="70" cy="226" r="16"/><circle cx="104" cy="250" r="15"/><circle cx="66" cy="264" r="13"/><circle cx="150" cy="232" r="17"/><circle cx="190" cy="262" r="15"/><circle cx="226" cy="228" r="14"/><circle cx="300" cy="240" r="17"/><circle cx="338" cy="266" r="13"/><circle cx="342" cy="220" r="12"/><circle cx="262" cy="268" r="12"/></g>
+<path d="M40 182 Q120 172 200 184 T370 180" class="ar"/>
+<path d="M40 191 Q120 181 200 193 T370 189" class="ab"/>
+<path d="M214 184 C 212 132 228 122 232 102 C 236 122 248 132 246 186" class="ar thin"/>
+<ellipse cx="122" cy="160" rx="11" ry="16" class="k-bone"/>
+<line x1="122" y1="156" x2="96" y2="18" class="hair"/>
+<ellipse cx="142" cy="120" rx="10" ry="15" class="k-yellow"/>
+<path d="M296 170 q-13 -6 0 -12 q13 -6 0 -12 q-13 -6 0 -12" class="duct"/>
+<path d="M296 134 C 290 112 302 86 298 58" class="duct"/>
+<text x="96" y="14" class="t xs b c">Haar</text>
+<text x="156" y="124" class="t xs">Talgdrüse</text>
+<text x="310" y="146" class="t xs">Schweiß-</text><text x="310" y="158" class="t xs">drüse</text>
+<text x="48" y="174" class="t xs">Blutgefäße</text>
+<line x1="380" y1="56" x2="380" y2="86" class="brk"/><text x="392" y="66" class="t s b">Oberhaut (Epidermis)</text><text x="392" y="82" class="t xs m">verhornt, ohne Blutgefäße</text>
+<line x1="380" y1="90" x2="380" y2="194" class="brk"/><text x="392" y="132" class="t s b">Lederhaut (Dermis)</text><text x="392" y="148" class="t xs m">Gefäße, Nerven, Drüsen,</text><text x="392" y="162" class="t xs m">Haarwurzeln</text>
+<line x1="380" y1="198" x2="380" y2="286" class="brk"/><text x="392" y="236" class="t s b">Unterhaut (Subcutis)</text><text x="392" y="252" class="t xs m">Fettgewebe: Wärme, Polster,</text><text x="392" y="266" class="t xs m">Energiespeicher</text>
+</svg><figcaption>Die drei Hautschichten. Je tiefer eine Wunde reicht, desto mehr Strukturen (Gefäße, Nerven, Drüsen) sind betroffen.</figcaption></figure>
 
 <h3>Wundarten</h3>
 <table>
@@ -40,6 +61,15 @@ window.MFA.lernfelder.push({
   <li><strong>Proliferationsphase (Granulationsphase)</strong> – ca. 2.–14. Tag: Bildung von <strong>Granulationsgewebe</strong> (neue Gefäße, Bindegewebe), Wunde füllt sich</li>
   <li><strong>Reparationsphase (Epithelisierung)</strong> – ab ca. 6.–10. Tag bis Wochen: Epithel wächst vom Rand ein, Narbe reift</li>
 </ol>
+<figure class="fig"><svg role="img" aria-label="Zeitstrahl der drei Wundheilungsphasen" viewBox="0 0 620 190"><defs><marker id="whp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="fk"/></marker></defs>
+<rect x="40" y="22" width="80" height="34" rx="8" class="k-red"/><text x="47" y="44" class="t s b">Exsudation</text><text x="130" y="44" class="t xs m">Blutstillung, Entzündung, Reinigung</text>
+<rect x="93" y="66" width="318" height="34" rx="8" class="k-orange"/><text x="103" y="88" class="t s b">Proliferation</text><text x="196" y="88" class="t xs">Granulationsgewebe füllt die Wunde</text>
+<rect x="199" y="110" width="381" height="34" rx="8" class="k-green"/><text x="209" y="132" class="t s b">Reparation</text><text x="297" y="132" class="t xs">Epithel wächst ein, Narbe reift</text>
+<line x1="580" y1="127" x2="612" y2="127" class="arw" marker-end="url(#whp)"/>
+<line x1="40" y1="160" x2="600" y2="160" class="ln"/>
+<g class="t xs m c"><text x="40" y="180">Tag 0</text><text x="120" y="180">3</text><text x="226" y="180">7</text><text x="411" y="180">14</text><text x="596" y="180">21</text></g>
+<g class="ln"><line x1="40" y1="156" x2="40" y2="164"/><line x1="120" y1="156" x2="120" y2="164"/><line x1="226" y1="156" x2="226" y2="164"/><line x1="411" y1="156" x2="411" y2="164"/><line x1="596" y1="156" x2="596" y2="164"/></g>
+</svg><figcaption>Die Phasen der Wundheilung gehen fließend ineinander über (Richtwerte bei primärer Wundheilung).</figcaption></figure>
 
 <h3>Primäre und sekundäre Wundheilung</h3>
 <ul>
