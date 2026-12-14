@@ -2494,6 +2494,46 @@
     if (e.key === 'Escape') closeMenu();
   });
 
+  // Abbildungen per Klick/Antippen vergrößern
+  let figZoom = null;
+  function closeFigZoom() {
+    if (!figZoom) return;
+    figZoom.remove();
+    figZoom = null;
+    document.body.classList.remove('no-scroll');
+  }
+  function openFigZoom(fig) {
+    closeFigZoom();
+    const svg = fig.querySelector('svg');
+    if (!svg) return;
+    const cap = fig.querySelector('figcaption');
+    figZoom = document.createElement('div');
+    figZoom.className = 'fig-zoom';
+    figZoom.setAttribute('role', 'dialog');
+    figZoom.setAttribute('aria-modal', 'true');
+    figZoom.setAttribute('aria-label', svg.getAttribute('aria-label') || 'Abbildung');
+    figZoom.innerHTML = `<div class="fig-zoom-bar"><span>${cap ? esc(cap.textContent) : ''}</span><button class="btn" type="button" data-close>${icon.x}Schließen</button></div><div class="fig-zoom-body fig"></div>`;
+    const clone = svg.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach((el) => { el.id = 'z-' + el.id; });
+    clone.querySelectorAll('[marker-end]').forEach((el) => { el.setAttribute('marker-end', el.getAttribute('marker-end').replace('url(#', 'url(#z-')); });
+    figZoom.querySelector('.fig-zoom-body').appendChild(clone);
+    figZoom.addEventListener('click', (e) => { if (e.target.closest('[data-close]') || e.target === figZoom) closeFigZoom(); });
+    document.body.appendChild(figZoom);
+    document.body.classList.add('no-scroll');
+    figZoom.querySelector('[data-close]').focus();
+  }
+  view.addEventListener('click', (e) => {
+    const fig = e.target.closest('figure.fig');
+    if (fig && !e.target.closest('a, button')) openFigZoom(fig);
+  });
+  view.addEventListener('keydown', (e) => {
+    const fig = e.target.closest && e.target.closest('figure.fig');
+    if (fig && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFigZoom(fig); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFigZoom(); }, true);
+  window.addEventListener('hashchange', closeFigZoom);
+  new MutationObserver(() => { $$('figure.fig:not([tabindex])', view).forEach((f) => { f.tabIndex = 0; f.title = 'Zum Vergrößern antippen'; }); }).observe(view, { childList: true, subtree: true });
+
   window.addEventListener('hashchange', () => {
     if (!location.hash.startsWith('#/suche/')) search.value = '';
     route();

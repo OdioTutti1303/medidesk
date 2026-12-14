@@ -612,3 +612,15 @@ span.pcheck { cursor: default; border-style: dashed; }
 .fig .band { stroke: var(--text); stroke-width: 4; stroke-linecap: round; opacity: .55; }
 .fig .pin { stroke: var(--text); stroke-width: 2.5; }
 .fig .pinh { fill: var(--text); }
+
+/* Abbildung vergrößern */
+#view .fig { cursor: zoom-in; }
+#view .fig:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 760px) { #view .fig figcaption::after { content: " · Antippen zum Vergrößern"; } }
+body.no-scroll { overflow: hidden; }
+.fig-zoom { position: fixed; inset: 0; z-index: 120; background: var(--bg); display: flex; flex-direction: column; }
+.fig-zoom-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: .9rem; color: var(--muted); }
+.fig-zoom-bar .btn { flex: none; }
+.fig-zoom-body { flex: 1; overflow: auto; margin: 0; border: 0; border-radius: 0; padding: 16px; touch-action: pan-x pan-y pinch-zoom; -webkit-overflow-scrolling: touch; }
+.fig-zoom-body svg { max-width: none; width: max(100%, 860px); }
+@media (min-width: 900px) { .fig-zoom-body svg { width: min(100%, 1200px); } }
