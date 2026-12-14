@@ -1198,3 +1198,34 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .ab-crit { border-left: 4px solid var(--bad); }
 .ab-crit ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .ab-right { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 3px; }
+
+/* Wartezimmer-Manager */
+.wz-how { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; }
+.wz-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.wz-top .muted { flex: 1; }
+.wz-clock { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--primary); }
+.wz-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .wz-layout { grid-template-columns: 1fr; } .wz-rooms { order: -1; grid-template-columns: 1fr 1fr; } }
+.wz-wait { display: grid; gap: 8px; }
+.wz-pat { text-align: left; display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.wz-pat.sel { border-color: var(--primary); background: var(--primary-soft); }
+.wz-name { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.wz-w { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wz-w.long { color: var(--warn); font-weight: 700; }
+.wz-text { font-size: .9rem; }
+.wz-route { display: flex; flex-wrap: wrap; gap: 4px; font-size: .76rem; color: var(--muted); }
+.wz-route .done { text-decoration: line-through; }
+.wz-route .next { color: var(--primary); font-weight: 700; }
+.wz-rooms { display: grid; gap: 8px; }
+.wz-room { text-align: left; display: grid; gap: 2px; padding: 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.wz-room small { color: var(--muted); font-size: .78rem; }
+.wz-room.free .wz-occ { color: var(--ok); font-weight: 700; }
+.wz-room.busy .wz-occ { color: var(--warn); font-weight: 600; font-size: .86rem; }
+.wz-room.armed.free { border-color: var(--primary); border-style: dashed; }
+.wz-act { margin-top: 4px; font-size: .78rem; font-weight: 700; color: var(--primary); }
+.wz-room.busy .wz-act { color: var(--bad); }
+.wz-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.wz-table th, .wz-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.wz-table tr.bad td:nth-child(2) { color: var(--bad); font-weight: 700; }
+.wz-table tr.ok td:nth-child(2) { color: var(--ok); font-weight: 700; }
+.pill.wz-p1 { background: color-mix(in srgb, var(--bad) 20%, transparent); color: var(--bad); }

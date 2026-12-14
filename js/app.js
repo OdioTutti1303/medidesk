@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -240,6 +240,7 @@
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
         <a class="quick-card" href="#/impfen"><span class="qi" style="--c:#a16207">${icon.check}</span><span><strong>Impfplan-Detektiv</strong><small>Impfpass lesen: Was ist fällig?</small></span></a>
         <a class="quick-card" href="#/ablaeufe"><span class="qi" style="--c:#be123c">${icon.flag}</span><span><strong>Abläufe sortieren</strong><small>Blutentnahme, EKG & Co. Schritt für Schritt</small></span></a>
+        <a class="quick-card" href="#/wartezimmer"><span class="qi" style="--c:#7c3aed">${icon.flag}</span><span><strong>Wartezimmer-Manager</strong><small>Echtzeit: Räume belegen, Notfälle erkennen</small></span></a>
         <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
@@ -3897,7 +3898,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', wz: 'Patientenfluss am Empfang organisiert', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4876,6 +4877,160 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Wartezimmer-Manager: Echtzeit – Patienten auf Räume verteilen, Notfälle selbst erkennen
+  // ---------------------------------------------------------------------------
+  const WZ = window.MFA_WARTEZIMMER || { rooms: [], patients: [], targets: {} };
+  const wzTime = (m) => `${pad2(8 + Math.floor(m / 60))}:${pad2(m % 60)}`;
+
+  function viewWz() {
+    const st = S.wz || {};
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Wartezimmer-Manager']])}
+      <h1>Wartezimmer-Manager</h1>
+      <p class="lead">Ein Vormittag am Empfang, in Echtzeit. Patientinnen und Patienten kommen nach und nach an. Du schickst sie in den richtigen Raum – und zwar in der richtigen Reihenfolge der Stationen. Ob jemand ein Notfall ist, steht nirgends: Das musst du selbst erkennen.</p>
+      <section class="panel">
+        <h2 class="section-title">So geht’s</h2>
+        <ol class="wz-how">
+          <li>Tippe im Wartezimmer auf eine Person, dann auf einen freien Raum.</li>
+          <li>Wer mehrere Stationen braucht (zum Beispiel erst Labor, dann Ärztin), kommt danach zurück ins Wartezimmer.</li>
+          <li>Ist ein Raum belegt, kannst du die Behandlung unterbrechen – das lohnt sich aber nur bei einem echten Notfall.</li>
+          <li>Ziel: Notfälle in höchstens ${WZ.targets[1]} Minuten in einen Raum, dringende Fälle in ${WZ.targets[2]}, Routine in ${WZ.targets[3]} Minuten Wartezeit.</li>
+        </ol>
+        <fieldset class="sz-mode"><legend>Tempo</legend>
+          <label class="kl-lf"><input type="radio" name="wz-speed" value="1000" checked> <span>Normal (1 Minute = 1 Sekunde)</span></label>
+          <label class="kl-lf"><input type="radio" name="wz-speed" value="2000"> <span>Gemütlich</span></label>
+          <label class="kl-lf"><input type="radio" name="wz-speed" value="500"> <span>Stoßzeit</span></label>
+        </fieldset>
+        <div class="hero-actions"><button class="btn primary" id="wz-start" type="button">Praxis öffnen${icon.arrowR}</button>${st.best != null ? `<span class="pill ${st.best >= 90 ? 'ok' : ''}">Bestes Ergebnis: ${st.best} %</span>` : ''}</div>
+      </section>
+    `, 'wartezimmer');
+    $('#wz-start').addEventListener('click', () => wzRun(+$('input[name="wz-speed"]:checked').value));
+  }
+
+  function wzRun(speed) {
+    const P = WZ.patients.map((p) => ({ ...p, state: 'out', step: 0, left: 0, firstWait: null, waited: 0, since: null }));
+    const rooms = Object.fromEntries(WZ.rooms.map((r) => [r.id, null]));
+    let now = 0; let sel = null; let paused = false; let timer = null;
+    let wrong = 0; let needless = 0; let goodInterrupt = 0;
+    const log = [];
+    const roomName = (id) => WZ.rooms.find((r) => r.id === id).name;
+
+    render(`
+      ${crumbs([['#/wartezimmer', 'Wartezimmer-Manager'], [null, 'Vormittag']])}
+      <h1 class="sr-only">Wartezimmer-Manager läuft</h1>
+      <div class="wz-top"><span class="wz-clock" id="wz-clock">08:00</span><span class="muted small" id="wz-status" role="status"></span><button class="btn ghost" id="wz-pause" type="button">Pause</button></div>
+      <div id="wz-board"></div>
+    `, 'wartezimmer');
+
+    function tick() {
+      // Ankünfte
+      P.forEach((p) => { if (p.state === 'out' && p.t <= now) { p.state = 'wait'; p.since = now; say(`${wzTime(now)}: ${p.name} ist angekommen.`); } });
+      // Räume
+      Object.keys(rooms).forEach((rid) => {
+        const p = rooms[rid]; if (!p) return;
+        p.left -= 1;
+        if (p.left <= 0) {
+          rooms[rid] = null; p.step += 1;
+          if (p.step >= p.route.length) { p.state = 'done'; p.doneAt = now; }
+          else { p.state = 'wait'; p.since = now; }
+        }
+      });
+      if (P.every((p) => p.state === 'done') || now >= 210) return end();
+      draw();
+      now += 1;
+    }
+
+    function say(t) { const s = $('#wz-status'); if (s) s.textContent = t; }
+
+    function send(p, rid) {
+      const need = p.route[p.step][0];
+      if (need !== rid) { wrong += 1; say(`${p.name} braucht als Nächstes: ${roomName(need)}.`); toast(`Falsche Station – als Nächstes: ${roomName(need)}`); return; }
+      const cur = rooms[rid];
+      if (cur) {
+        // Unterbrechen
+        if (p.prio === 1) goodInterrupt += 1; else needless += 1;
+        cur.state = 'wait'; cur.since = now; log.push(`${wzTime(now)}: ${cur.name} unterbrochen für ${p.name}`);
+      }
+      p.waited += now - p.since;
+      if (p.firstWait == null) p.firstWait = now - p.since;
+      p.state = 'room'; p.left = p.left > 0 && p.room === rid ? p.left : p.route[p.step][1]; p.room = rid;
+      rooms[rid] = p; sel = null;
+      say(`${p.name} → ${roomName(rid)}`);
+      draw();
+    }
+
+    function draw() {
+      const board = $('#wz-board'); if (!board) return;
+      const focusKey = document.activeElement && (document.activeElement.dataset.p || document.activeElement.dataset.r);
+      $('#wz-clock').textContent = wzTime(now);
+      const waiting = P.filter((p) => p.state === 'wait');
+      const selP = P.find((p) => p.id === sel);
+      board.innerHTML = `
+        <div class="wz-layout">
+          <section class="wz-wait" aria-label="Wartezimmer">
+            <h2 class="section-title">Wartezimmer (${waiting.length})</h2>
+            ${waiting.length ? waiting.map((p) => `<button type="button" class="wz-pat ${sel === p.id ? 'sel' : ''}" data-p="${p.id}" aria-pressed="${sel === p.id}">
+              <span class="wz-name"><strong>${esc(p.name)}</strong><span class="wz-w ${now - p.since > 15 ? 'long' : ''}">wartet ${now - p.since} min</span></span>
+              <span class="wz-text">${esc(p.text)}</span>
+              <span class="wz-route">${p.route.map(([r], i) => `<span class="${i < p.step ? 'done' : i === p.step ? 'next' : ''}">${esc(roomName(r))}</span>`).join('<span aria-hidden="true">›</span>')}</span>
+            </button>`).join('') : '<p class="muted">Gerade wartet niemand.</p>'}
+          </section>
+          <section class="wz-rooms" aria-label="Räume">
+            ${WZ.rooms.map((r) => { const p = rooms[r.id]; return `<button type="button" class="wz-room ${p ? 'busy' : 'free'} ${selP ? 'armed' : ''}" data-r="${r.id}">
+              <strong>${esc(r.name)}</strong><small>${esc(r.who)}</small>
+              <span class="wz-occ">${p ? `${esc(p.name)} · noch ${p.left} min` : 'frei'}</span>
+              ${selP ? `<span class="wz-act">${p ? 'Unterbrechen' : 'Hierher schicken'}</span>` : ''}
+            </button>`; }).join('')}
+          </section>
+        </div>
+        <p class="muted small">${P.filter((p) => p.state === 'done').length} von ${P.length} fertig · ${P.filter((p) => p.state === 'out').length} kommen noch</p>`;
+      if (focusKey) { const el = board.querySelector(`[data-p="${focusKey}"],[data-r="${focusKey}"]`); if (el) el.focus(); }
+    }
+
+    $('#wz-board').addEventListener('click', (e) => {
+      const pb = e.target.closest('[data-p]'); const rb = e.target.closest('[data-r]');
+      if (pb) { sel = sel === pb.dataset.p ? null : pb.dataset.p; draw(); return; }
+      if (rb) {
+        const p = P.find((x) => x.id === sel);
+        if (!p) { say('Wähle zuerst eine Person im Wartezimmer.'); return; }
+        send(p, rb.dataset.r);
+      }
+    });
+    $('#wz-pause').addEventListener('click', () => {
+      paused = !paused; $('#wz-pause').textContent = paused ? 'Weiter' : 'Pause';
+      if (paused) { clearInterval(timer); say('Pausiert.'); } else timer = setInterval(tick, speed);
+    });
+
+    function end() {
+      clearInterval(timer); cleanup = null;
+      const rows = P.map((p) => {
+        const w = p.prio === 1 ? (p.firstWait == null ? 999 : p.firstWait) : p.waited;
+        return { p, w, ok: w <= WZ.targets[p.prio] };
+      });
+      const late = (k) => rows.filter((r) => r.p.prio === k && !r.ok).length;
+      const score = Math.max(0, 100 - 20 * late(1) - 6 * late(2) - 3 * late(3) - 3 * wrong - 8 * needless);
+      const prev = S.wz || { best: null, rounds: 0 };
+      S.wz = { best: Math.max(prev.best || 0, score), last: score, rounds: (prev.rounds || 0) + 1, at: Date.now() };
+      logAct('wz', 'Wartezimmer gemanagt', 'lf02');
+      touchStreak(); save();
+      const g = grade(score);
+      $('#wz-board').innerHTML = `
+        <div class="feedback ${score >= 80 ? 'ok' : 'bad'}" role="status"><strong>Praxis geschlossen um ${wzTime(now)} – ${score} % (Note ${g.note}).</strong>
+          <p>${late(1) ? `${late(1)} Notfall/Notfälle zu spät versorgt. ` : 'Alle Notfälle schnell erkannt. '}${wrong ? `${wrong}× falsche Station. ` : ''}${needless ? `${needless}× unnötig unterbrochen. ` : ''}${goodInterrupt ? `${goodInterrupt}× zu Recht für einen Notfall unterbrochen.` : ''}</p></div>
+        <div class="table-wrap"><table class="wz-table"><thead><tr><th>Person</th><th>Wartezeit</th><th>Ziel</th><th>Einschätzung</th></tr></thead><tbody>
+          ${rows.map(({ p, w, ok }) => `<tr class="${ok ? 'ok' : 'bad'}"><td><strong>${esc(p.name)}</strong></td><td>${w === 999 ? 'nicht versorgt' : `${w} min`}${p.prio === 1 ? ' bis Raum' : ''}</td><td>≤ ${WZ.targets[p.prio]} min</td><td>${p.prio === 1 ? '<span class="pill wz-p1">Notfall</span> ' : p.prio === 2 ? '<span class="pill">zeitnah</span> ' : ''}${esc(p.flag)}</td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="hero-actions"><button class="btn primary" id="wz-again" type="button">Neuer Vormittag</button><a class="btn" href="#/wartezimmer">Zur Übersicht</a></div>`;
+      $('#wz-again').addEventListener('click', () => wzRun(speed));
+      $('#wz-pause').hidden = true;
+    }
+
+    cleanup = () => clearInterval(timer);
+    tick();
+    timer = setInterval(tick, speed);
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -5653,6 +5808,7 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/wartezimmer$/, viewWz],
     [/^#\/ablaeufe$/, viewAblHome],
     [/^#\/ablaeufe\/([\w-]+)$/, viewAbl],
     [/^#\/impfen$/, viewImpfHome],
