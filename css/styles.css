@@ -1082,3 +1082,22 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 @media (max-width: 520px) { .in-pick { grid-template-columns: 1fr; } }
 .in-riffel .in-line { stroke-width: 1.3; }
 .in-pick .in-svg { margin-top: 14px; }
+
+/* Laborbefund-Detektiv */
+.bef-pro { margin: 6px 0 4px; }
+.bef-sheet { background: #fbfcfd; color: #1d2a33; border: 1px solid #cfd8e1; border-radius: 10px; padding: 14px 16px; font-family: Arial, Helvetica, sans-serif; overflow-x: auto; }
+.bef-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 2px solid #1d4ed8; padding-bottom: 6px; color: #1d4ed8; }
+.bef-head span { font-size: .8rem; color: #55636f; }
+.bef-pat { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .9rem; margin: 8px 0 10px; }
+.bef-table { width: 100%; border-collapse: collapse; min-width: 520px; }
+.bef-table th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: #55636f; border-bottom: 1px solid #cfd8e1; padding: 6px 8px; }
+.bef-table td { padding: 7px 8px; border-bottom: 1px solid #e5eaef; vertical-align: middle; }
+.bef-table tr.ok td { background: #ecfdf3; }
+.bef-table tr.bad td { background: #fef2f2; }
+.bef-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.bef-mark { font: inherit; font-size: .85rem; padding: 5px 10px; border-radius: 999px; border: 1.5px solid #cfd8e1; background: #fff; color: #1d2a33; cursor: pointer; min-width: 96px; }
+.bef-mark.mH { border-color: #b91c1c; color: #b91c1c; font-weight: 700; }
+.bef-mark.mL { border-color: #1d4ed8; color: #1d4ed8; font-weight: 700; }
+.bef-mark:disabled { cursor: default; }
+.bef-sol { display: block; color: #15803d; font-weight: 700; margin-top: 3px; }
+.bef-table td.muted { color: #55636f; }

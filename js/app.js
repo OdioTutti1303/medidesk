@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
         <a class="quick-card" href="#/instrumente"><span class="qi" style="--c:#475569">${icon.check}</span><span><strong>Instrumentenkunde</strong><small>Pinzetten, Scheren, Klemmen am Bild erkennen</small></span></a>
         <a class="quick-card" href="#/pruefer"><span class="qi" style="--c:#0f766e">${icon.quiz}</span><span><strong>Prüfer-Modus zu zweit</strong><small>Gegenseitig prüfen wie in der echten Prüfung</small></span></a>
         <a class="quick-card" href="#/patientin"><span class="qi" style="--c:#c2410c">${icon.flag}</span><span><strong>Ein Jahr mit Frau Brandt</strong><small>Patientin begleiten – Entscheidungen wirken nach</small></span></a>
@@ -3890,7 +3891,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4496,6 +4497,83 @@
         </section>`, 'instrumente');
       $('#in-again').addEventListener('click', (e) => { e.preventDefault(); viewInstrQuiz(); });
     }
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Laborbefund-Detektiv: auffällige Werte markieren (↑/↓) und richtig handeln
+  // ---------------------------------------------------------------------------
+  const BEF = window.MFA_BEFUNDE || [];
+  const BEF_NEXT = { '': 'H', H: 'L', L: '' };
+  const BEF_SIGN = { '': '', H: '↑ hoch', L: '↓ niedrig' };
+
+  function viewBefundHome() {
+    const st = S.befund || {};
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Laborbefund-Detektiv']])}
+      <h1>Laborbefund-Detektiv</h1>
+      <p class="lead">Ein Befund kommt aus dem Labor. Finde die auffälligen Werte – zu hoch oder zu niedrig – und entscheide, was jetzt zu tun ist: Ablage, Vorlage bei der Ärztin oder sofort melden?</p>
+      <label class="kl-lf bef-pro"><input type="checkbox" id="bef-pro" ${S.befundPro ? 'checked' : ''}> <span><strong>Profi-Modus:</strong> Referenzbereiche ausblenden – du musst die Normwerte kennen</span></label>
+      <div class="tel-grid">
+        ${BEF.map((b) => { const r = st[b.id]; return `<a class="tel-card" href="#/befund/${b.id}"><span class="tel-ic">${icon.flag}</span><span><strong>${esc(b.title)}</strong><small class="muted">${esc(b.patient)}</small>${r ? `<span class="pill ${r.best === 100 ? 'ok' : ''}">Bestes: ${r.best} %</span>` : ''}</span></a>`; }).join('')}
+      </div>
+      <p class="muted small">Referenzbereiche unterscheiden sich je nach Labor und Methode. Welche Werte als kritisch sofort gemeldet werden, legt jedes Labor selbst fest – hier sind die kritischen Fälle bewusst eindeutig.</p>
+    `, 'befund');
+    $('#bef-pro').addEventListener('change', (e) => { S.befundPro = e.target.checked; save(); });
+  }
+
+  function viewBefund(id) {
+    const bi = BEF.findIndex((b) => b.id === id);
+    const b = BEF[bi];
+    if (!b) return notFound();
+    const marks = b.rows.map(() => '');
+    let checked = false; let actSel = null;
+    const order = shuffle(range(b.options.length));
+    const pro = !!S.befundPro;
+
+    function draw() {
+      const rowsOk = b.rows.filter((r, i) => marks[i] === r[4]).length;
+      render(`
+        ${crumbs([['#/befund', 'Laborbefund-Detektiv'], [null, b.title]])}
+        <h1 class="sr-only">Laborbefund: ${esc(b.title)}</h1>
+        <section class="bef-sheet">
+          <div class="bef-head"><strong>Laborbefund</strong><span>Eingang heute, 10:42 Uhr</span></div>
+          <div class="bef-pat"><span>${esc(b.patient)}</span><span>${esc(b.note)}</span></div>
+          <table class="bef-table">
+            <thead><tr><th>Parameter</th><th>Ergebnis</th><th>Einheit</th>${pro && !checked ? '' : '<th>Referenz</th>'}<th>Deine Markierung</th></tr></thead>
+            <tbody>
+              ${b.rows.map((r, i) => {
+                const st = checked ? (marks[i] === r[4] ? 'ok' : 'bad') : '';
+                return `<tr class="${st}"><td>${esc(r[0])}</td><td class="bef-val">${esc(r[1])}</td><td>${esc(r[2])}</td>${pro && !checked ? '' : `<td class="muted">${esc(r[3])}</td>`}
+                  <td><button type="button" class="bef-mark m${marks[i] || 'N'}" data-i="${i}" ${checked ? 'disabled' : ''} aria-label="${esc(r[0])}: ${marks[i] ? BEF_SIGN[marks[i]] : 'unauffällig'} – tippen zum Ändern">${marks[i] ? BEF_SIGN[marks[i]] : 'unauffällig'}</button>
+                  ${checked && marks[i] !== r[4] ? `<small class="bef-sol">Richtig: ${r[4] ? BEF_SIGN[r[4]] : 'unauffällig'}</small>` : ''}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </section>
+        ${!checked ? `<p class="muted small">Tippe auf eine Markierung, um zwischen „unauffällig“, „↑ hoch“ und „↓ niedrig“ zu wechseln.</p>
+          <div class="quiz-actions"><button class="btn primary" id="bef-check" type="button">Markierungen prüfen</button></div>`
+          : `<div class="feedback ${rowsOk === b.rows.length ? 'ok' : 'bad'}"><strong>${rowsOk} von ${b.rows.length} Werten richtig eingeordnet.</strong></div>
+          <h2 class="st-q">${esc(b.q)}</h2>
+          <div class="options">${order.map((oi, pos) => { const o = b.options[oi]; const cls = actSel == null ? '' : o.ok ? 'correct' : oi === actSel ? 'wrong' : ''; return `<button class="option ${cls}" type="button" data-oi="${oi}" ${actSel != null ? 'disabled' : ''}><span class="key">${'ABC'[pos]}</span><span>${esc(o.t)}</span></button>`; }).join('')}</div>
+          ${actSel != null ? `<div class="feedback ${b.options[actSel].ok ? 'ok' : 'bad'}" role="status"><strong>${b.options[actSel].ok ? 'Richtig gehandelt!' : 'Nicht optimal.'}</strong><p>${esc(b.options[actSel].fb)}</p></div>
+            <div class="hero-actions"><button class="btn" id="bef-again" type="button">Noch einmal</button>${BEF[bi + 1] ? `<a class="btn primary" href="#/befund/${BEF[bi + 1].id}">Nächster Befund${icon.arrowR}</a>` : '<a class="btn primary" href="#/befund">Alle Befunde</a>'}</div>` : ''}`}
+      `, 'befund');
+      $$('.bef-mark', view).forEach((btn) => btn.addEventListener('click', () => { const i = +btn.dataset.i; marks[i] = BEF_NEXT[marks[i]]; draw(); $(`.bef-mark[data-i="${i}"]`).focus(); }));
+      $('#bef-check')?.addEventListener('click', () => { checked = true; draw(); $('.st-q')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+      $$('[data-oi]', view).forEach((btn) => btn.addEventListener('click', () => { actSel = +btn.dataset.oi; finish(rowsOk); draw(); }));
+      $('#bef-again')?.addEventListener('click', () => viewBefund(id));
+    }
+
+    function finish(rowsOk) {
+      const score = pct(rowsOk + (b.options[actSel].ok ? 2 : 0), b.rows.length + 2);
+      S.befund = S.befund || {};
+      const prev = S.befund[id] || { best: 0, rounds: 0 };
+      S.befund[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('befund', b.title, 'lf09');
+      touchStreak(); save();
+    }
+
     draw();
   }
 
@@ -5275,6 +5353,8 @@
     [/^#\/patientin$/, viewStoryHome],
     [/^#\/pruefer$/, viewPrueferHome],
     [/^#\/instrumente$/, viewInstrHome],
+    [/^#\/befund$/, viewBefundHome],
+    [/^#\/befund\/([\w-]+)$/, viewBefund],
     [/^#\/instrumente\/quiz$/, viewInstrQuiz],
     [/^#\/pruefer\/pruefung$/, viewPrueferRun],
     [/^#\/patientin\/([\w-]+)$/, viewStory],
