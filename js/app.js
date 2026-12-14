@@ -69,7 +69,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 } });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 } });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -224,6 +224,7 @@
         <a class="quick-card" href="#/faelle"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Fallaufgaben</strong><small>Patientenfälle vom Empfang bis zur Abrechnung</small></span></a>
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
+        <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
         <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
         <a class="quick-card" href="#/glossar"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Fachsprache</strong><small>${glossary.length} medizinische Begriffe</small></span></a>
       </section>
@@ -1736,6 +1737,307 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Abrechnungstrainer (EBM und GOÄ)
+  // ---------------------------------------------------------------------------
+  const ABR = window.MFA_ABRECHNUNG || { katalog: [], topics: [], fragen: [], ziffern: [], ow: {}, pwGoae: 5.82873 };
+  const abrTopic = new Map(ABR.topics.map((t) => [t.id, t]));
+  const goaeNr = new Map(ABR.katalog.map((k) => [k.nr, k]));
+  const ABR_SIZE = 10;
+  const ABR_TYP = {
+    a: { label: 'ärztlich', s: 2.3, max: 3.5 },
+    t: { label: 'technisch', s: 1.8, max: 2.5 },
+    l: { label: 'Labor', s: 1.15, max: 1.3 },
+    z: { label: 'Zuschlag', s: 1, max: 1 }
+  };
+  const abrR2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const abrNum = (n, d = 2) => n.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const abrEur = (n) => abrNum(n) + ' €';
+  const abrFak = (f) => abrNum(f, f === 1.15 ? 2 : 1);
+  const nrLabel = (nr) => (/^\d/.test(nr) ? `Nr. ${nr}` : `Zuschlag ${nr}`);
+  const abrPick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  // Sinnvolle Leistungskombinationen, die nach den GOÄ-Regeln nebeneinander stehen dürfen
+  const ABR_KOMBIS = [
+    ['1', '5'], ['1', '250', '3550'], ['1', '5', '250', '3560'], ['1', '651'], ['1', '375'], ['375', '377'],
+    ['1', '5', 'D'], ['1', '5', 'K1'], ['3', '7'], ['3', '5'], ['1', '410', '420'], ['1', '2001'],
+    ['1', '250', '3550', '3560'], ['1', '252', '3511'], ['1', '70'], ['1', '5', '200'], ['1', '7', '651']
+  ].filter((k) => k.every((nr) => goaeNr.has(nr)));
+
+  function genGoaeRechnung() {
+    const items = abrPick(ABR_KOMBIS).map((nr) => goaeNr.get(nr));
+    const pw = ABR.pwGoae / 100;
+    let sum = 0;
+    const steps = items.map((k) => {
+      const typ = ABR_TYP[k.typ];
+      const g = abrR2(k.p * pw * typ.s);
+      sum = abrR2(sum + g);
+      return `${nrLabel(k.nr)} (${typ.label}): ${k.p} Punkte × ${abrNum(ABR.pwGoae, 5)} Cent × ${abrFak(typ.s)} = <strong>${abrEur(g)}</strong>`;
+    });
+    steps.push(`Rechnungsbetrag: <strong>${abrEur(sum)}</strong>`);
+    steps.push('Gerundet wird je Leistung erst am Ende auf volle Cent. Wer zuerst den Einfachsatz rundet, kommt auf wenige Cent Abweichung – das wird als richtig gewertet.');
+    steps.push('Schwellenwerte: ärztlich 2,3 · technisch (Abschnitte A, E, O, z. B. Nr. 250, 651) 1,8 · Labor 1,15 · Zuschläge immer 1,0.');
+    return {
+      q: `Privatrechnung: Die Ärztin berechnet jede Leistung mit ihrem <strong>Schwellenwert</strong> (Regelhöchstsatz), Zuschläge mit dem Einfachsatz. Wie hoch ist der Rechnungsbetrag?`,
+      list: items.map((k) => `${nrLabel(k.nr)} – ${esc(k.name)} · ${k.p} Punkte · <em>${ABR_TYP[k.typ].label}</em>`),
+      formula: `Gebühr je Leistung = Punkte × ${abrNum(ABR.pwGoae, 5)} Cent × Faktor, auf Cent runden · Rechnungsbetrag = Summe`,
+      answer: sum, tol: Math.max(0.02, 0.012 * items.length), steps
+    };
+  }
+
+  function genEbmEuro() {
+    const ow = ABR.ow.wert;
+    const owTxt = `${abrNum(ow, 4)} Cent`;
+    const fest = [
+      { name: 'Chronikerpauschale (GOP 03220)', p: 130 },
+      { name: 'Unvorhergesehene Inanspruchnahme (GOP 01100)', p: 196 }
+    ];
+    let parts;
+    const r = Math.random();
+    if (r < 0.35) parts = [abrPick(fest)];
+    else if (r < 0.6) parts = [{ name: 'eine Leistung', p: 10 * (5 + Math.floor(Math.random() * 40)) }];
+    else {
+      const n = 2 + Math.floor(Math.random() * 2);
+      parts = Array.from({ length: n }, (_, i) => ({ name: `Leistung ${i + 1}`, p: 5 * (8 + Math.floor(Math.random() * 60)) }));
+    }
+    const pts = parts.reduce((a, x) => a + x.p, 0);
+    const euro = abrR2(pts * ow / 100);
+    const steps = [];
+    if (parts.length > 1) steps.push(`Punkte addieren: ${parts.map((x) => x.p).join(' + ')} = ${pts} Punkte`);
+    steps.push(`${pts} Punkte × ${owTxt} = ${abrNum(pts * ow, 3)} Cent`);
+    steps.push(`In Euro (÷ 100, auf Cent runden): <strong>${abrEur(euro)}</strong>`);
+    steps.push('Im EBM gibt es keinen Steigerungsfaktor – jede Leistung hat einen festen Punktwert.');
+    const q = parts.length > 1
+      ? `Eine Kassenpraxis rechnet bei einem Patienten Leistungen mit ${parts.map((x) => x.p + ' Punkten').join(', ').replace(/, ([^,]*)$/, ' und $1')} ab. Wie viel Euro ergibt das (Orientierungswert ab ${esc(ABR.ow.ab)}: ${owTxt})?`
+      : `${parts[0].name === 'eine Leistung' ? 'Eine EBM-Leistung' : 'Die ' + parts[0].name} ist mit ${parts[0].p} Punkten bewertet. Wie viel Euro sind das (Orientierungswert ab ${esc(ABR.ow.ab)}: ${owTxt})?`;
+    return { q, list: null, formula: 'Euro = Punkte × Orientierungswert (Cent) ÷ 100, auf Cent gerundet', answer: euro, tol: 0.01, steps };
+  }
+  const ABR_GEN = { rechnung: genGoaeRechnung, ebmrechnen: genEbmEuro };
+
+  function abrMakeItem(topic, src) {
+    if (topic.kind === 'gen') return { topic, kind: 'gen', task: ABR_GEN[topic.id](), input: '', checked: false, right: false };
+    if (topic.kind === 'ziffern') return { topic, kind: 'multi', q: src.q, opts: src.o.map((nr) => { const k = goaeNr.get(nr); return `<strong>${nrLabel(nr)}</strong> ${esc(k ? k.name : '')}`; }), correct: src.o.map((nr, i) => (src.c.includes(nr) ? i : -1)).filter((i) => i >= 0), e: src.e, order: shuffle(range(src.o.length)), sel: new Set(), checked: false, right: false };
+    const correct = [].concat(src.c);
+    return { topic, kind: correct.length > 1 ? 'multi' : 'single', q: src.q, opts: src.o.map(esc), correct, e: src.e, order: shuffle(range(src.o.length)), sel: new Set(), checked: false, right: false };
+  }
+  function abrPool(topic, n) {
+    if (topic.kind === 'gen') return Array.from({ length: n }, () => abrMakeItem(topic));
+    const src = topic.kind === 'ziffern' ? ABR.ziffern : ABR.fragen.filter((f) => f.t === topic.id);
+    return shuffle(src).slice(0, n).map((s) => abrMakeItem(topic, s));
+  }
+  const abrStat = (id) => S.abr[id] || { right: 0, total: 0 };
+
+  function viewAbrHome() {
+    const all = ABR.topics.reduce((a, t) => ({ right: a.right + abrStat(t.id).right, total: a.total + abrStat(t.id).total }), { right: 0, total: 0 });
+    render(`
+      <h1>Abrechnungstrainer</h1>
+      <p class="lead">Kassen- und Privatabrechnung üben: Wer zahlt? Welche GOÄ-Ziffern passen? Welcher Steigerungsfaktor gilt? Was ergibt die Rechnung?</p>
+      <div class="hero-actions">
+        <a class="btn primary big" href="#/abrechnung/mix">${icon.calc}Gemischt üben (${ABR_SIZE} Aufgaben)</a>
+        ${all.total ? `<span class="muted">Bisher ${all.right} von ${all.total} Aufgaben richtig (${pct(all.right, all.total)} %)</span>` : ''}
+      </div>
+      <div class="panel abr-facts">
+        <div><span class="abr-k">GOÄ-Punktwert</span><strong>${abrNum(ABR.pwGoae, 5)} Cent</strong></div>
+        <div><span class="abr-k">EBM-Orientierungswert ab ${esc(ABR.ow.ab || '')}</span><strong>${abrNum(ABR.ow.wert || 0, 4)} Cent</strong><small class="muted">2026: ${abrNum(ABR.ow.vorher || 0, 4)} Cent</small></div>
+        <div><span class="abr-k">GOÄ-Schwellenwert / Höchstsatz</span><strong>ärztlich 2,3 / 3,5</strong><small class="muted">technisch 1,8 / 2,5 · Labor 1,15 / 1,3</small></div>
+      </div>
+      <h2 class="section-title">Themen</h2>
+      <div class="lf-grid">
+        ${ABR.topics.map((t) => {
+          const s = abrStat(t.id);
+          const n = t.kind === 'gen' ? 'Zufallsaufgaben' : `${t.kind === 'ziffern' ? ABR.ziffern.length : ABR.fragen.filter((f) => f.t === t.id).length} Aufgaben`;
+          return `<a class="lf-card" href="#/abrechnung/${t.id}" style="--c:${t.color}">
+            <div class="lf-card-top"><span class="lf-badge" style="--c:${t.color}">${t.id.startsWith('ebm') ? 'EBM' : t.id === 'kosten' ? 'EBM · GOÄ' : 'GOÄ'}</span><span class="lf-pct">${s.total ? pct(s.right, s.total) + '%' : ''}</span></div>
+            <h3>${esc(t.title)}</h3>
+            <p>${esc(t.desc)}</p>
+            ${progressBar(s.total ? pct(s.right, s.total) : 0, t.color)}
+            <div class="lf-meta"><span>${icon.quiz}${n}</span><span>${icon.check}${s.right}/${s.total} richtig</span></div>
+          </a>`;
+        }).join('')}
+      </div>
+      <details class="panel abr-katalog">
+        <summary><strong>GOÄ-Auszug zum Nachschlagen</strong> <span class="muted small">(${ABR.katalog.length} Nummern, die im Trainer vorkommen)</span></summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Nr.</th><th>Leistung</th><th>Punkte</th><th>Einfachsatz</th><th>Art (Schwelle)</th></tr></thead>
+          <tbody>${ABR.katalog.map((k) => `<tr><td>${esc(k.nr)}</td><td>${esc(k.name)}</td><td>${k.p}</td><td>${abrEur(abrR2(k.p * ABR.pwGoae / 100))}</td><td>${ABR_TYP[k.typ].label} (${abrFak(ABR_TYP[k.typ].s)})</td></tr>`).join('')}</tbody>
+        </table></div>
+      </details>
+      <p class="muted small">Stand der Zahlen: ${esc(ABR.stand || '')}. Die neue GOÄ ist noch nicht in Kraft; bis dahin gilt die bisherige Gebührenordnung. EBM-Bewertungen und der Orientierungswert ändern sich jährlich.</p>
+    `, 'abrechnung');
+  }
+
+  function viewAbrRun(sel) {
+    const topic = abrTopic.get(sel);
+    if (sel !== 'mix' && !topic) return notFound();
+    const title = topic ? topic.title : 'Gemischtes Training';
+    const crumbItems = [['#/abrechnung', 'Abrechnungstrainer'], [null, title]];
+    const MIX = { kosten: 2, goae: 2, ziffern: 2, rechnung: 1, ebm: 2, ebmrechnen: 1 };
+    const make = () => (topic ? abrPool(topic, ABR_SIZE) : shuffle(ABR.topics.flatMap((t) => abrPool(t, MIX[t.id] || 1))).slice(0, ABR_SIZE));
+    let items = make();
+    let idx = 0;
+    let finished = false;
+    const letters = 'ABCDEFG';
+
+    function record(it) {
+      const s = abrStat(it.topic.id);
+      S.abr[it.topic.id] = { right: s.right + (it.right ? 1 : 0), total: s.total + 1, at: Date.now() };
+      save();
+    }
+    function feedback(it) {
+      if (!it.checked) return '';
+      if (it.kind === 'gen') {
+        return `<div class="feedback ${it.right ? 'ok' : 'bad'}"><strong>${it.right ? 'Richtig!' : `Leider falsch. Richtig ist: ${abrEur(it.task.answer)}`}</strong><ol class="calc-steps">${it.task.steps.map((s) => `<li>${s}</li>`).join('')}</ol></div>`;
+      }
+      return `<div class="feedback ${it.right ? 'ok' : 'bad'}"><strong>${it.right ? 'Richtig!' : 'Leider falsch.'}</strong><p>${esc(it.e || '')}</p></div>`;
+    }
+
+    function draw() {
+      const it = items[idx];
+      let body;
+      if (it.kind === 'gen') {
+        const t = it.task;
+        body = `
+          <h2 class="calc-q">${t.q}</h2>
+          ${t.list ? `<ul class="abr-list">${t.list.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}
+          <details class="calc-formula"><summary>Formel anzeigen</summary><p>${esc(t.formula)}</p></details>
+          <form class="calc-form" id="calc-form" autocomplete="off">
+            <label class="sr-only" for="calc-in">Dein Ergebnis</label>
+            <input id="calc-in" class="calc-input ${it.checked ? (it.right ? 'ok' : 'bad') : ''}" type="text" inputmode="decimal" placeholder="Ergebnis" value="${esc(it.input)}" ${it.checked ? 'disabled' : ''}>
+            <span class="calc-unit">€</span>
+            ${it.checked ? '' : '<button class="btn primary" type="submit">Prüfen</button>'}
+          </form>
+          <p class="calc-msg muted small" id="calc-msg" aria-live="polite"></p>`;
+      } else {
+        const multi = it.kind === 'multi';
+        body = `
+          ${it.topic.kind === 'ziffern' ? `<div class="fall-situation"><p class="eyebrow">Behandlungssituation</p><p>${esc(it.q)}</p></div><h2>Welche GOÄ-Nummern rechnen Sie ab?</h2>` : `<h2>${esc(it.q)}</h2>`}
+          ${multi ? '<p class="hint">Mehrere Antworten sind richtig – wähle alle passenden aus.</p>' : ''}
+          <div class="options" role="${multi ? 'group' : 'radiogroup'}">
+            ${it.order.map((oi, pos) => {
+              const selected = it.sel.has(oi);
+              let cls = selected ? 'selected' : '';
+              if (it.checked) { if (it.correct.includes(oi)) cls += ' correct'; else if (selected) cls += ' wrong'; }
+              return `<button type="button" class="option ${cls}" data-oi="${oi}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${selected}" ${it.checked ? 'disabled' : ''}>
+                <span class="key">${letters[pos]}</span><span>${it.opts[oi]}</span>
+                ${it.checked && it.correct.includes(oi) ? icon.check : ''}${it.checked && selected && !it.correct.includes(oi) ? icon.x : ''}
+              </button>`;
+            }).join('')}
+          </div>`;
+      }
+      render(`
+        ${crumbs(crumbItems)}
+        <div class="quiz">
+          <div class="quiz-top">
+            <div>
+              <p class="eyebrow">${esc(it.topic.title)}</p>
+              <p class="muted">Aufgabe ${idx + 1} von ${items.length}</p>
+            </div>
+          </div>
+          ${progressBar(pct(items.filter((x) => x.checked).length, items.length), it.topic.color)}
+          <div class="question">
+            ${body}
+            ${feedback(it)}
+          </div>
+          <div class="quiz-actions">
+            <span></span>
+            ${it.checked
+              ? `<button class="btn primary" id="next" type="button">${idx < items.length - 1 ? 'Nächste Aufgabe' : 'Auswertung'}${icon.arrowR}</button>`
+              : it.kind === 'gen' ? '' : `<button class="btn primary" id="check" type="button" ${it.sel.size ? '' : 'disabled'}>Antwort prüfen</button>`}
+          </div>
+          <p class="muted small center kbd-hint">${it.kind === 'gen' ? 'Betrag mit Komma oder Punkt · Enter zum Prüfen' : 'Tastatur: Buchstaben wählen · Enter prüfen/weiter'}</p>
+        </div>
+      `, 'abrechnung');
+      $$('.option', view).forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.oi))));
+      $('#check')?.addEventListener('click', check);
+      const nextBtn = $('#next');
+      nextBtn?.addEventListener('click', next);
+      const form = $('#calc-form');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const inp = $('#calc-in');
+          const val = inp.value.trim();
+          const n = parseNum(val);
+          if (Number.isNaN(n)) { $('#calc-msg').textContent = 'Bitte einen Betrag eingeben, z. B. 12,50.'; inp.focus(); return; }
+          it.input = val;
+          it.right = Math.abs(n - it.task.answer) <= (it.task.tol || 0.02) + 1e-9;
+          it.checked = true;
+          record(it);
+          draw();
+        });
+        if (!it.checked) $('#calc-in').focus();
+      }
+      if (nextBtn) nextBtn.focus();
+    }
+    function select(oi) {
+      const it = items[idx];
+      if (it.checked || it.kind === 'gen') return;
+      if (it.kind === 'multi') { it.sel.has(oi) ? it.sel.delete(oi) : it.sel.add(oi); } else it.sel = new Set([oi]);
+      draw();
+    }
+    function check() {
+      const it = items[idx];
+      if (it.checked || it.kind === 'gen' || !it.sel.size) return;
+      it.checked = true;
+      it.right = it.sel.size === it.correct.length && it.correct.every((c) => it.sel.has(c));
+      record(it);
+      draw();
+    }
+    function next() {
+      if (idx < items.length - 1) { idx++; draw(); window.scrollTo(0, 0); } else result();
+    }
+    function answerText(x) {
+      if (x.kind === 'gen') return `deine Antwort ${esc(x.input)} € · richtig ${abrEur(x.task.answer)}`;
+      return `richtig: ${x.correct.map((c) => x.opts[c]).join(' · ')}`;
+    }
+    function result() {
+      finished = true;
+      touchStreak();
+      save();
+      const right = items.filter((x) => x.right).length;
+      const score = pct(right, items.length);
+      render(`
+        ${crumbs(crumbItems)}
+        <section class="result">
+          ${ring(score, 150, `${right} von ${items.length}`)}
+          <div>
+            <p class="eyebrow">${esc(title)} – Auswertung</p>
+            <h1>${score >= 80 ? 'Abrechnung sitzt!' : score >= 50 ? 'Gut gemacht!' : 'Dranbleiben!'}</h1>
+            <p class="lead">${right} von ${items.length} Aufgaben richtig.</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">Neue Aufgaben</button>
+              <a class="btn" href="#/abrechnung">Zurück</a>
+            </div>
+          </div>
+        </section>
+        <h2 class="section-title">Alle Aufgaben im Überblick</h2>
+        <div class="review">
+          ${items.map((x, i) => `<details class="review-item ${x.right ? 'ok' : 'bad'}" ${x.right ? '' : 'open'}>
+            <summary><span class="mark">${x.right ? icon.check : icon.x}</span><span>${i + 1}. ${esc(x.topic.title)}: ${x.kind === 'gen' ? answerText(x) : esc(x.q.length > 90 ? x.q.slice(0, 88) + ' …' : x.q)}</span></summary>
+            ${x.kind === 'gen'
+              ? `<p class="expl">${x.task.q}</p>${x.task.list ? `<ul class="abr-list">${x.task.list.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}<ol class="calc-steps">${x.task.steps.map((s) => `<li>${s}</li>`).join('')}</ol>`
+              : `<p class="expl"><strong>${esc(x.q)}</strong><br>${answerText(x)}<br>${esc(x.e || '')}</p>`}
+          </details>`).join('')}
+        </div>
+      `, 'abrechnung');
+      $('#again').addEventListener('click', () => { items = make(); idx = 0; finished = false; draw(); });
+      window.scrollTo(0, 0);
+    }
+
+    const onKey = (e) => {
+      if (finished || isTyping(e)) return;
+      const it = items[idx];
+      if (it.kind === 'gen') return;
+      const k = e.key.toUpperCase();
+      const p = letters.indexOf(k) >= 0 ? letters.indexOf(k) : '1234567'.indexOf(e.key);
+      if (p >= 0 && p < it.order.length && !it.checked) { e.preventDefault(); select(it.order[p]); return; }
+      if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('button, a'))) { e.preventDefault(); it.checked ? next() : check(); }
+    };
+    document.addEventListener('keydown', onKey);
+    cleanup = () => document.removeEventListener('keydown', onKey);
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Lernplan bis zum Prüfungstermin
   // ---------------------------------------------------------------------------
   const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -2008,6 +2310,8 @@
     [/^#\/pruefung$/, viewExamHome],
     [/^#\/pruefung\/start$/, viewExamRun],
     [/^#\/freitext$/, viewFreiHome],
+    [/^#\/abrechnung$/, viewAbrHome],
+    [/^#\/abrechnung\/([\w-]+)$/, viewAbrRun],
     [/^#\/freitext\/([\w-]+)$/, viewFreiRun],
     [/^#\/fehler$/, viewWrong],
     [/^#\/fehler\/start$/, viewWrongRun],

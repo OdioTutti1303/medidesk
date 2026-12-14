@@ -557,3 +557,14 @@ span.pcheck { cursor: default; border-style: dashed; }
 .frei-text[readonly] { background: var(--surface-2); }
 .frei-eval { margin-top: 18px; }
 .frei-score { margin: 12px 0; }
+
+/* Abrechnungstrainer */
+.abr-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 18px 0; }
+.abr-facts > div { display: flex; flex-direction: column; gap: 2px; }
+.abr-k { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.abr-facts strong { font-size: 1.15rem; }
+.abr-list { margin: 10px 0 14px; padding-left: 1.2em; }
+.abr-list li { margin: 4px 0; }
+.abr-katalog { margin-top: 24px; }
+.abr-katalog summary { cursor: pointer; }
+.abr-katalog .table-wrap { margin-top: 12px; }
