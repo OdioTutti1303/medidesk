@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -238,6 +238,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/impfen"><span class="qi" style="--c:#a16207">${icon.check}</span><span><strong>Impfplan-Detektiv</strong><small>Impfpass lesen: Was ist fällig?</small></span></a>
         <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
@@ -3895,7 +3896,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', impf: 'Impfpässe geprüft (STIKO)'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4727,6 +4728,77 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Impfplan-Detektiv: Impfpass lesen, fällige Impfungen nach STIKO bestimmen
+  // ---------------------------------------------------------------------------
+  const IMPF = window.MFA_IMPFEN || { cases: [], vaccines: [], rules: [] };
+
+  function viewImpfHome() {
+    const st = S.impf || {};
+    const done = IMPF.cases.filter((c) => st[c.id]).length;
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Impfplan-Detektiv']])}
+      <h1>Impfplan-Detektiv</h1>
+      <p class="lead">Patientinnen und Patienten legen ihren Impfpass auf den Tresen. Lies die Einträge und entscheide, welche Impfungen nach den STIKO-Empfehlungen jetzt fällig sind. Heute ist der ${IMPF.heute} – mitten in der Grippesaison.</p>
+      <div class="hero-actions"><a class="btn primary" href="#/impfen/${(IMPF.cases.find((c) => !st[c.id]) || IMPF.cases[0]).id}">${done ? 'Weiter' : 'Ersten Impfpass ansehen'}${icon.arrowR}</a><span class="pill">${done} von ${IMPF.cases.length} gelöst</span></div>
+      <div class="tel-grid">
+        ${IMPF.cases.map((c) => { const r = st[c.id]; return `<a class="tel-card" href="#/impfen/${c.id}"><span class="tel-ic">${icon.check}</span><span><strong>${esc(c.name)}, ${c.age}</strong><small class="muted">${esc(c.info.split('.')[0])}</small>${r ? `<span class="pill ${r.best === 100 ? 'ok' : ''}">Bestes: ${r.best} %</span>` : ''}</span></a>`; }).join('')}
+      </div>
+      <details class="panel im-rules"><summary><strong>Die Regeln zum Nachschlagen</strong></summary><ul>${IMPF.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>
+      <p class="muted small">Vereinfacht nach den STIKO-Empfehlungen 2026 (Epidemiologisches Bulletin 4/2026). Ob und womit geimpft wird, entscheidet immer die Ärztin oder der Arzt. COVID-19, Reise- und berufliche Impfungen sind hier bewusst ausgeklammert, weil sie sich oft ändern oder vom Einzelfall abhängen.</p>
+    `, 'impfen');
+  }
+
+  function viewImpf(id) {
+    const ci = IMPF.cases.findIndex((c) => c.id === id);
+    const c = IMPF.cases[ci];
+    if (!c) return notFound();
+    const sel = new Set();
+    let checked = false;
+    const next = IMPF.cases[ci + 1];
+
+    function draw() {
+      const right = IMPF.vaccines.filter((v) => sel.has(v.id) === c.due.includes(v.id)).length;
+      render(`
+        ${crumbs([['#/impfen', 'Impfplan-Detektiv'], [null, c.name]])}
+        <h1 class="sr-only">Impfpass von ${esc(c.name)}</h1>
+        <div class="quiz-top"><span class="muted small">Fall ${ci + 1} von ${IMPF.cases.length}</span><span class="muted small">Heute: ${IMPF.heute}</span></div>
+        <section class="im-pass">
+          <div class="im-pass-head"><strong>Internationale Bescheinigung über Impfungen</strong><span>${esc(c.name)} · geb. ${c.born} · ${c.age} Jahre</span></div>
+          ${c.pass.length ? `<table class="im-table"><thead><tr><th>Datum</th><th>Impfstoff</th><th>gegen</th></tr></thead><tbody>${c.pass.map((p) => `<tr><td>${esc(p[0])}</td><td class="im-hand">${esc(p[1])}</td><td>${esc(p[2])}</td></tr>`).join('')}</tbody></table>` : '<p class="im-empty">Kein Impfpass vorhanden – keine Nachweise.</p>'}
+        </section>
+        <p class="st-intro">${esc(c.info)}</p>
+        <h2 class="st-q">Welche Impfungen sind heute fällig? Tippe alle an, die du der Ärztin vorschlagen würdest.</h2>
+        <div class="im-grid">
+          ${IMPF.vaccines.map((v) => {
+            const on = sel.has(v.id); const should = c.due.includes(v.id);
+            const cls = !checked ? (on ? 'on' : '') : (on === should ? 'ok' : 'bad');
+            return `<button type="button" class="im-vac ${cls}" data-v="${v.id}" aria-pressed="${on}" ${checked ? 'disabled' : ''}><strong>${esc(v.name)}</strong><small>${esc(v.long)}</small>${checked ? `<span class="im-res">${should ? 'fällig' : 'nicht fällig'}${on !== should ? (should ? ' – vergessen' : ' – zu viel') : ''}</span>` : `<span class="im-res">${on ? 'fällig' : '—'}</span>`}</button>`;
+          }).join('')}
+        </div>
+        ${!checked ? '<div class="quiz-actions"><button class="btn primary" id="im-check" type="button">Prüfen</button></div>'
+          : `<div class="feedback ${right === IMPF.vaccines.length ? 'ok' : 'bad'}" role="status"><strong>${right === IMPF.vaccines.length ? 'Alles richtig erkannt!' : `${right} von ${IMPF.vaccines.length} richtig eingeordnet.`}</strong></div>
+          <ul class="im-why">${IMPF.vaccines.map((v) => { const ok = sel.has(v.id) === c.due.includes(v.id); return `<li class="${ok ? 'ok' : 'bad'}">${ok ? icon.check : icon.x}<span><strong>${esc(v.name)}:</strong> ${esc(c.why[v.id])}</span></li>`; }).join('')}</ul>
+          <div class="hero-actions"><button class="btn" id="im-again" type="button">Noch einmal</button>${next ? `<a class="btn primary" href="#/impfen/${next.id}">Nächster Impfpass${icon.arrowR}</a>` : '<a class="btn primary" href="#/impfen">Alle Fälle</a>'}</div>`}
+      `, 'impfen');
+      $$('.im-vac', view).forEach((b) => b.addEventListener('click', () => { const v = b.dataset.v; sel.has(v) ? sel.delete(v) : sel.add(v); draw(); $(`.im-vac[data-v="${v}"]`).focus(); }));
+      $('#im-check')?.addEventListener('click', () => { checked = true; finish(); draw(); $('.feedback')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+      $('#im-again')?.addEventListener('click', () => viewImpf(id));
+    }
+
+    function finish() {
+      const right = IMPF.vaccines.filter((v) => sel.has(v.id) === c.due.includes(v.id)).length;
+      const score = pct(right, IMPF.vaccines.length);
+      S.impf = S.impf || {};
+      const prev = S.impf[id] || { best: 0, rounds: 0 };
+      S.impf[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('impf', 'Impfpass geprüft: ' + c.name, 'lf11');
+      touchStreak(); save();
+    }
+
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -5504,6 +5576,8 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/impfen$/, viewImpfHome],
+    [/^#\/impfen\/([\w-]+)$/, viewImpf],
     [/^#\/spickzettel$/, viewSpick],
     [/^#\/verstaendlich\/([\w-]+)$/, viewVers],
     [/^#\/befund\/([\w-]+)$/, viewBefund],
