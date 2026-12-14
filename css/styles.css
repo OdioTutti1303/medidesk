@@ -897,3 +897,36 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .form-sol svg { width: 14px; height: 14px; }
 .form-expl { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 @media (max-width: 640px) { .form-patient { grid-template-columns: 1fr 1fr; } }
+
+/* Telefon-Training */
+.tel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+.tel-card { display: flex; gap: 12px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; }
+.tel-card > span:last-child { display: grid; gap: 3px; }
+.tel-card .pill { justify-self: start; }
+.tel-card:hover, .tel-card:focus-visible { border-color: var(--primary); }
+.tel-ic { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+.tel-ic.alarm { background: var(--bad-soft); color: var(--bad); }
+.tel-ic svg, .tel-live svg, .tel-ring .btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tel-ic.big { width: 88px; height: 88px; }
+.tel-ic.big svg { width: 40px; height: 40px; }
+.tel-ring { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 36px 20px; }
+.tel-ring p { margin: 0; }
+.tel-incoming { font-size: 1.3rem; font-weight: 700; }
+.tel-ic.ring { animation: tel-ring 1.2s ease-in-out infinite; }
+@keyframes tel-ring { 0%, 50%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } }
+@media (prefers-reduced-motion: reduce) { .tel-ic.ring { animation: none; } }
+.tel-live { display: inline-flex; align-items: center; gap: 6px; }
+.tel-live svg { width: 16px; height: 16px; }
+.tel-chat { display: grid; gap: 10px; margin: 14px 0; }
+.tel-msg { max-width: 82%; padding: 10px 14px; border-radius: 16px; position: relative; line-height: 1.45; }
+.tel-msg.them { background: var(--surface-2); border: 1px solid var(--border); border-bottom-left-radius: 4px; justify-self: start; }
+.tel-msg.them.current { border-color: var(--primary); padding-right: 54px; }
+.tel-msg.me { background: var(--primary); color: var(--primary-ink); border-bottom-right-radius: 4px; justify-self: end; }
+.tel-msg.me.bad { background: color-mix(in srgb, var(--bad) 80%, #000); color: #fff; }
+.tel-who { display: block; font-size: .72rem; font-weight: 700; opacity: .75; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+.tel-replay { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.tel-fb { justify-self: end; max-width: 82%; display: flex; gap: 6px; align-items: flex-start; font-size: .88rem; margin: -4px 0 4px; }
+.tel-fb svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.tel-fb.ok svg { color: var(--ok); }
+.tel-fb.bad svg { color: var(--bad); }
+.qi svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

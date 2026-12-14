@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/telefon"><span class="qi" style="--c:#0369a1">${phoneIcon}</span><span><strong>Telefon-Training</strong><small>Anrufer sprechen – du antwortest richtig</small></span></a>
         <a class="quick-card" href="#/formulare"><span class="qi" style="--c:#be123c">${icon.book}</span><span><strong>Formular-Trainer</strong><small>Überweisung, AU, Rezept richtig ausfüllen</small></span></a>
         <a class="quick-card" href="#/suchbild"><span class="qi" style="--c:#b45309">${icon.quiz}</span><span><strong>Fehlersuchbilder</strong><small>Hygiene- und Datenschutzfehler in der Praxis finden</small></span></a>
         <a class="quick-card" href="#/duell"><span class="qi" style="--c:#c2410c">${icon.flame}</span><span><strong>Duell per Link</strong><small>Fordere jemanden heraus – dieselben 10 Fragen</small></span></a>
@@ -1934,14 +1935,25 @@
     if (activeRec) { const r = activeRec; activeRec = null; r.onend = null; r.onresult = null; try { r.abort(); } catch (e) { /* schon beendet */ } }
     if (canSpeak) window.speechSynthesis.cancel();
   }
-  function speakText(text) {
-    if (!canSpeak) return;
+  // Deutsche Stimme wählen – bevorzugt eine, die im Gerät läuft (localService), damit kein Text übertragen wird
+  function germanVoice(prefer) {
+    if (!canSpeak) return null;
+    const de = window.speechSynthesis.getVoices().filter((v) => /^de(-|_|$)/i.test(v.lang));
+    const local = de.filter((v) => v.localService);
+    const pool = local.length ? local : de;
+    return (prefer && pool.find((v) => prefer.test(v.name))) || pool[0] || null;
+  }
+  const voiceIsLocal = () => { const v = germanVoice(); return !v || v.localService; };
+  function speakText(text, opts = {}) {
+    if (!canSpeak) { opts.onend && opts.onend(); return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'de-DE';
-    const voice = window.speechSynthesis.getVoices().find((v) => /^de(-|_|$)/i.test(v.lang));
+    const voice = germanVoice(opts.prefer);
     if (voice) u.voice = voice;
-    u.rate = 1;
+    u.rate = opts.rate || 1;
+    u.pitch = opts.pitch || 1;
+    if (opts.onend) { u.onend = opts.onend; u.onerror = opts.onend; }
     window.speechSynthesis.speak(u);
   }
 
@@ -3316,6 +3328,120 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Telefon-Simulator: Anrufer spricht (Vorlesestimme), du wählst die Antwort
+  // ---------------------------------------------------------------------------
+  const TEL = window.MFA_TELEFON || [];
+  const phoneIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
+  const telVoiceOn = () => canSpeak && S.telVoice !== false;
+  function telSay(text, kind) {
+    if (!telVoiceOn()) return;
+    speakText(text, kind === 'm' ? { pitch: 0.8, rate: 1, prefer: /(Stefan|Markus|Conrad|Hans|male|Mann)/i } : { pitch: 1.1, rate: 1, prefer: /(Anna|Katja|Hedda|Petra|Marlene|female|Frau)/i });
+  }
+
+  function viewTelHome() {
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Telefon-Training']])}
+      <h1>Telefon-Training</h1>
+      <p class="lead">Das Telefon klingelt – und die Anruferin spricht wirklich. Du wählst, was du antwortest, und bekommst nach jedem Satz eine Rückmeldung: Notfall erkennen, richtig identifizieren, Schweigepflicht, freundlich bleiben.</p>
+      ${canSpeak ? `<label class="voice-toggle"><input type="checkbox" id="tel-voice" ${telVoiceOn() ? 'checked' : ''}> Anrufer vorlesen lassen</label>
+        <p class="muted small">${voiceIsLocal() ? 'Die Stimme läuft direkt auf deinem Gerät.' : 'Hinweis: Dein Browser nutzt eine Online-Stimme – der vorgelesene Text wird dafür an den Anbieter (z. B. Google) übertragen. Du kannst das Vorlesen ausschalten.'}</p>` : '<p class="muted small">Dein Browser kann nicht vorlesen – die Sätze erscheinen als Text.</p>'}
+      <div class="tel-grid">
+        ${TEL.map((c) => {
+          const st = (S.tel || {})[c.id];
+          return `<a class="tel-card" href="#/telefon/${c.id}">
+            <span class="tel-ic ${c.prio === 'Notfall' ? 'alarm' : ''}">${phoneIcon}</span>
+            <span><strong>${esc(c.title)}</strong><small class="muted">${esc(c.caller)} · ${c.steps.length} Gesprächsschritte</small>
+            ${st ? `<span class="pill ${st.best === c.steps.length ? 'ok' : ''}">Bestes: ${st.best} von ${c.steps.length}</span>` : ''}</span>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'telefon');
+    $('#tel-voice')?.addEventListener('change', (e) => { S.telVoice = e.target.checked; save(); });
+  }
+
+  function viewTel(id) {
+    const ci = TEL.findIndex((c) => c.id === id);
+    const c = TEL[ci];
+    if (!c) return notFound();
+    let step; let log; let answered;
+    const reset = () => { step = -1; log = []; answered = false; };
+    reset();
+
+    function ringing() {
+      render(`
+        ${crumbs([['#/telefon', 'Telefon-Training'], [null, c.title]])}
+        <h1 class="sr-only">Anruf: ${esc(c.title)}</h1>
+        <section class="tel-ring panel">
+          <span class="tel-ic big ring">${phoneIcon}</span>
+          <p class="tel-incoming">Eingehender Anruf</p>
+          <p class="muted">Praxis Dr. Berg · ${new Date().getHours() < 12 ? 'Vormittagssprechstunde' : 'Nachmittagssprechstunde'}</p>
+          <button class="btn primary" id="tel-accept" type="button">${phoneIcon}Annehmen</button>
+        </section>
+      `, 'telefon');
+      $('#tel-accept').addEventListener('click', () => { step = 0; answered = false; talk(); });
+      $('#tel-accept').focus();
+    }
+
+    function bubbles() {
+      return log.map((l) => `
+        <div class="tel-msg them"><span class="tel-who">${esc(c.caller)}</span>${esc(l.say)}</div>
+        <div class="tel-msg me ${l.ok ? 'ok' : 'bad'}"><span class="tel-who">Du</span>${esc(l.t)}</div>
+        <p class="tel-fb ${l.ok ? 'ok' : 'bad'}">${l.ok ? icon.check : icon.x}<span>${esc(l.fb)}</span></p>`).join('');
+    }
+
+    function talk() {
+      const s = c.steps[step];
+      const opts = shuffle(s.options.map((o, i) => ({ ...o, i })));
+      render(`
+        ${crumbs([['#/telefon', 'Telefon-Training'], [null, c.title]])}
+        <h1 class="sr-only">Anruf: ${esc(c.title)}</h1>
+        <div class="quiz-top"><span class="eyebrow tel-live">${phoneIcon}Im Gespräch mit ${esc(c.caller)}</span><span class="muted">Schritt ${step + 1} von ${c.steps.length}</span></div>
+        <section class="tel-chat" aria-live="polite">
+          ${bubbles()}
+          <div class="tel-msg them current"><span class="tel-who">${esc(c.caller)}</span>${esc(s.say)}
+            ${canSpeak ? `<button class="read-q tel-replay" id="tel-replay" type="button" aria-label="Noch einmal vorlesen">${speakerIcon}</button>` : ''}</div>
+        </section>
+        <p class="muted small">Was antwortest du?</p>
+        <div class="options">
+          ${opts.map((o, k) => `<button class="option" type="button" data-o="${o.i}"><span class="key">${'ABC'[k]}</span><span>${esc(o.t)}</span></button>`).join('')}
+        </div>
+      `, 'telefon');
+      telSay(s.say, c.voice);
+      $('#tel-replay')?.addEventListener('click', () => speakText(s.say, c.voice === 'm' ? { pitch: 0.8 } : { pitch: 1.1 }));
+      $$('[data-o]', view).forEach((b) => b.addEventListener('click', () => {
+        const o = s.options[+b.dataset.o];
+        log.push({ say: s.say, t: o.t, ok: !!o.ok, fb: o.fb });
+        stopVoice();
+        if (step < c.steps.length - 1) { step++; talk(); $('.tel-chat .current')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        else end();
+      }));
+    }
+
+    function end() {
+      const right = log.filter((l) => l.ok).length;
+      S.tel = S.tel || {};
+      const prev = S.tel[id] || { best: 0, rounds: 0 };
+      S.tel[id] = { best: Math.max(prev.best, right), last: right, rounds: prev.rounds + 1, at: Date.now() };
+      touchStreak(); save();
+      const next = TEL[ci + 1];
+      render(`
+        ${crumbs([['#/telefon', 'Telefon-Training'], [null, c.title]])}
+        <h1>Gespräch beendet</h1>
+        <div class="feedback ${right === c.steps.length ? 'ok' : 'bad'}" role="status">
+          <strong>${right} von ${c.steps.length} Antworten optimal.</strong>
+          <p>${right === c.steps.length ? 'Professionell geführt!' : 'Lies dir die Rückmeldungen unten noch einmal durch und versuch es erneut.'}</p>
+        </div>
+        <div class="hero-actions"><button class="btn" id="tel-again" type="button">Noch einmal</button>${next ? `<a class="btn primary" href="#/telefon/${next.id}">Nächster Anruf${icon.arrowR}</a>` : '<a class="btn primary" href="#/telefon">Alle Anrufe</a>'}</div>
+        <h2 class="section-title">Gesprächsverlauf</h2>
+        <section class="tel-chat">${bubbles()}</section>
+      `, 'telefon');
+      $('#tel-again').addEventListener('click', () => { reset(); ringing(); });
+    }
+
+    ringing();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -4084,6 +4210,8 @@
     [/^#\/duell$/, viewDuelHome],
     [/^#\/suchbild$/, viewSuchHome],
     [/^#\/formulare$/, viewFormHome],
+    [/^#\/telefon$/, viewTelHome],
+    [/^#\/telefon\/([\w-]+)$/, viewTel],
     [/^#\/formulare\/([\w-]+)$/, viewForm],
     [/^#\/suchbild\/([\w-]+)$/, viewSuch],
     [/^#\/duell\/([\w-]+)$/, viewDuel],
