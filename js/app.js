@@ -74,7 +74,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 } });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -222,6 +222,8 @@
       </section>
 
       ${homePlanBox()}
+
+      ${backupDue() ? `<a class="plan-cta panel backup-cta" href="#/fortschritt/daten">${icon.cards}<span><strong>${S.backupAt ? 'Zeit für eine neue Sicherung' : 'Sichere deinen Fortschritt'}</strong><small>Er liegt nur in diesem Browser – mit einem Code überträgst du ihn auch aufs Handy.</small></span>${icon.arrowR}</a>` : ''}
 
       <section class="quick">
         <a class="quick-card" href="#/pruefung"><span class="qi" style="--c:#0f766e">${icon.flag}</span><span><strong>Prüfungssimulation</strong><small>3 Prüfungsbereiche mit Gesamtnote wie bei der Kammer</small></span></a>
@@ -1026,7 +1028,7 @@
   // ---------------------------------------------------------------------------
   // Fortschritt
   // ---------------------------------------------------------------------------
-  function viewProgress() {
+  function viewProgress(focus) {
     render(`
       <h1>Dein Fortschritt</h1>
       <div class="progress-top">
@@ -1051,35 +1053,92 @@
           </tbody>
         </table>
       </div>
-      <h2 class="section-title">Daten</h2>
-      <p class="muted">Dein Fortschritt wird nur lokal in diesem Browser gespeichert. Mit Export/Import kannst du ihn auf ein anderes Gerät übertragen.</p>
+      <h2 class="section-title" id="daten">Fortschritt sichern und übertragen</h2>
+      <section class="panel backup">
+        <p>Dein Fortschritt wird nur in diesem Browser gespeichert. Löschst du die Browserdaten oder wechselst du das Gerät, ist er weg – sichere ihn deshalb ab und zu.</p>
+        <p class="backup-state ${backupDue() ? 'warn' : 'ok'}">${S.backupAt ? 'Letzte Sicherung: ' + new Date(S.backupAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Noch keine Sicherung angelegt.'}</p>
+        <h3>Auf ein anderes Gerät übertragen</h3>
+        <p class="muted small">Code kopieren, z. B. per Messenger oder E-Mail an dich selbst schicken und auf dem anderen Gerät unter „Code einfügen“ eintragen.</p>
+        <div class="hero-actions">
+          <button class="btn primary" id="code-copy" type="button">Code kopieren</button>
+          <button class="btn" id="code-paste-open" type="button">Code einfügen</button>
+        </div>
+        <div id="code-paste" class="backup-paste" hidden>
+          <label class="field"><span>Übertragungscode</span>
+            <textarea id="code-in" class="frei-text" rows="4" placeholder="MD1:…" spellcheck="false" autocomplete="off"></textarea>
+          </label>
+          <button class="btn primary" id="code-apply" type="button">Fortschritt übernehmen</button>
+        </div>
+        <h3>Als Datei sichern</h3>
+        <div class="hero-actions">
+          <button class="btn" id="export" type="button">Datei herunterladen</button>
+          <label class="btn">Datei öffnen<input type="file" id="import" accept="application/json,.json" hidden></label>
+        </div>
+      </section>
+      <h2 class="section-title">Zurücksetzen</h2>
       <div class="hero-actions">
-        <button class="btn" id="export" type="button">Fortschritt exportieren</button>
-        <label class="btn">Fortschritt importieren<input type="file" id="import" accept="application/json" hidden></label>
         <button class="btn danger" id="reset" type="button">Alles zurücksetzen</button>
       </div>
     `, 'fortschritt');
+    if (focus === '/daten') setTimeout(() => $('#daten')?.scrollIntoView({ block: 'start' }), 0);
+    const markBackup = () => { S.backupAt = Date.now(); save(); };
+    const applyImport = (data) => {
+      if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.read !== 'object') throw new Error('Format');
+      if (!confirm('Der Fortschritt auf diesem Gerät wird durch den übertragenen ersetzt. Fortfahren?')) return false;
+      S = Object.assign(defaults(), data);
+      save();
+      applyTheme();
+      viewProgress();
+      toast('Fortschritt übernommen.');
+      return true;
+    };
     $('#export').addEventListener('click', () => {
+      markBackup();
       const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `medidesk-fortschritt-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setTimeout(viewProgress, 300);
     });
     $('#import').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
       try {
-        const data = JSON.parse(await file.text());
-        if (typeof data !== 'object' || !data.read) throw new Error('Format');
-        S = Object.assign(defaults(), data);
-        save();
-        applyTheme();
-        viewProgress();
-        toast('Fortschritt importiert.');
+        applyImport(JSON.parse(await file.text()));
       } catch (err) {
         toast('Die Datei konnte nicht gelesen werden.');
+      }
+      e.target.value = '';
+    });
+    $('#code-copy').addEventListener('click', async () => {
+      markBackup();
+      const code = await encodeBackup(S);
+      try {
+        await navigator.clipboard.writeText(code);
+        toast('Code kopiert – jetzt auf dem anderen Gerät einfügen.');
+        setTimeout(viewProgress, 300);
+      } catch (err) {
+        // Zwischenablage gesperrt: Code zum manuellen Kopieren anzeigen
+        $('#code-paste').hidden = false;
+        $('#code-in').value = code;
+        $('#code-in').select();
+        const st = $('.backup-state');
+        if (st) { st.className = 'backup-state ok'; st.textContent = 'Letzte Sicherung: heute'; }
+        toast('Code markiert – bitte manuell kopieren.');
+      }
+    });
+    $('#code-paste-open').addEventListener('click', () => {
+      const box = $('#code-paste');
+      box.hidden = !box.hidden;
+      if (!box.hidden) $('#code-in').focus();
+    });
+    $('#code-apply').addEventListener('click', async () => {
+      try {
+        applyImport(await decodeBackup($('#code-in').value));
+      } catch (err) {
+        toast('Der Code ist ungültig oder unvollständig.');
       }
     });
     $('#reset').addEventListener('click', () => {
@@ -1091,6 +1150,43 @@
       viewProgress();
       toast('Fortschritt zurückgesetzt.');
     });
+  }
+
+  // Übertragungscode: "MD1:" + base64url(deflate-raw(JSON)), ohne Kompression "MD0:" + base64url(JSON)
+  const b64url = (bytes) => {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const unb64url = (str) => {
+    const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  const streamBytes = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  async function encodeBackup(data) {
+    const raw = new TextEncoder().encode(JSON.stringify(data));
+    if (typeof CompressionStream === 'function') {
+      try { return 'MD1:' + b64url(await streamBytes(raw, new CompressionStream('deflate-raw'))); } catch (e) { /* Fallback unten */ }
+    }
+    return 'MD0:' + b64url(raw);
+  }
+  async function decodeBackup(code) {
+    const m = String(code).replace(/\s+/g, '').match(/^MD([01]):([A-Za-z0-9_-]+)$/);
+    if (!m) throw new Error('Format');
+    let bytes = unb64url(m[2]);
+    if (m[1] === '1') {
+      if (typeof DecompressionStream !== 'function') throw new Error('Browser');
+      bytes = await streamBytes(bytes, new DecompressionStream('deflate-raw'));
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  // Erinnerung: nach spürbarem Fortschritt und wenn die letzte Sicherung > 30 Tage her ist
+  function backupDue() {
+    const activity = Object.keys(S.read).length + Object.keys(S.quiz).length + S.exams.length;
+    if (activity < 5) return false;
+    return !S.backupAt || Date.now() - S.backupAt > 30 * DAY;
   }
 
   // ---------------------------------------------------------------------------
@@ -2441,7 +2537,7 @@
     [/^#\/rechnen\/([\w-]+)$/, viewCalcRun],
     [/^#\/glossar$/, viewGlossary],
     [/^#\/suche\/(.*)$/, (q) => viewSearch(decodeURIComponent(q))],
-    [/^#\/fortschritt$/, viewProgress]
+    [/^#\/fortschritt(\/daten)?$/, viewProgress]
   ];
 
   function route() {

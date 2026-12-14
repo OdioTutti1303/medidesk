@@ -17,7 +17,7 @@ Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelde
 - **Fehlerkorb**: falsch beantwortete Fragen gezielt wiederholen
 - **Karteikarten** (357 Karten inkl. Fachsprache) mit Lernkartei-Prinzip (5 Fächer, Wiederholung nach 1/2/4/8/16 Tagen)
 - **Fachsprache**: 88 Vorsilben, Nachsilben, Lagebezeichnungen, Organe und Begriffe
-- Volltextsuche (Taste `/`), helles/dunkles Design, Handy-tauglich, Fortschritt exportieren/importieren
+- Volltextsuche (Taste `/`), helles/dunkles Design, Handy-tauglich, Fortschritt per Übertragungscode oder Datei sichern und auf andere Geräte übertragen (mit Erinnerung, wenn die letzte Sicherung über 30 Tage her ist)
 
 Der Fortschritt wird nur lokal im Browser gespeichert (`localStorage`).
 
@@ -54,7 +54,7 @@ MediDesk ist eine reine Web-App ohne Server-Code und lässt sich kostenlos über
    - **Android (Chrome):** Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“
    - **iPhone (Safari):** Teilen-Symbol → „Zum Home-Bildschirm“
 
-Danach funktioniert die App auch offline. Der Lernstand wird je Gerät gespeichert; zum Übertragen unter **Fortschritt** exportieren und auf dem anderen Gerät importieren.
+Danach funktioniert die App auch offline. Der Lernstand wird je Gerät gespeichert; zum Übertragen unter **Fortschritt** „Code kopieren“ und auf dem anderen Gerät „Code einfügen“ (oder als Datei).
 
 Updates: Änderungen committen, `CACHE` in `sw.js` erhöhen und `git push`. Installierte Apps laden die neue Version beim nächsten Öffnen im Hintergrund und zeigen sie beim übernächsten Start an.
 

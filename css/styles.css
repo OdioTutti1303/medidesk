@@ -624,3 +624,15 @@ body.no-scroll { overflow: hidden; }
 .fig-zoom-body { flex: 1; overflow: auto; margin: 0; border: 0; border-radius: 0; padding: 16px; touch-action: pan-x pan-y pinch-zoom; -webkit-overflow-scrolling: touch; }
 .fig-zoom-body svg { max-width: none; width: max(100%, 860px); }
 @media (min-width: 900px) { .fig-zoom-body svg { width: min(100%, 1200px); } }
+
+/* Fortschritt sichern */
+.backup { display: grid; gap: 10px; }
+.backup h3 { margin: 10px 0 0; font-size: 1rem; }
+.backup p { margin: 0; }
+.backup-state { font-weight: 600; padding: 8px 12px; border-radius: 10px; }
+.backup-state.ok { background: color-mix(in srgb, #16a34a 14%, transparent); }
+.backup-state.warn { background: color-mix(in srgb, #d97706 16%, transparent); }
+.backup-paste { display: grid; gap: 10px; }
+.backup-paste textarea { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; word-break: break-all; }
+.backup-cta { margin-top: 16px; }
+.backup-paste .btn { justify-self: start; }
