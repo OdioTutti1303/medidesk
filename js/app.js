@@ -44,6 +44,7 @@
       l.text = stripTags(l.content.replace(/<figure[\s\S]*?<\/figure>/g, ' '));
       l.minutes = Math.max(2, Math.round(l.text.split(' ').length / 180));
     });
+    if (window.MFA_EXTRA && window.MFA_EXTRA[lf.id]) lf.quiz = lf.quiz.concat(window.MFA_EXTRA[lf.id]);
     lf.quiz.forEach((q, i) => {
       q.id = `${lf.id}-q${i + 1}`;
       q.lf = lf;

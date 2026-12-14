@@ -6,7 +6,7 @@ Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelde
 
 - **71 Lektionen** zu allen 12 Lernfeldern, mit Tabellen, Merke-Kästen und 8 schematischen Abbildungen (Herz, Kreislauf, Rettungskette, EKG-Elektroden, EKG-Kurve, Infektionskette, Wirbelsäule, Neunerregel)
 - **Kurzquiz nach jeder Lektion**: 3 Verständnisfragen (213 insgesamt) mit Sofort-Feedback; falsche Antworten landen im Fehlerkorb
-- **Quiz je Lernfeld** (176 Fragen, Einfach- und Mehrfachauswahl) mit Erklärung zu jeder Antwort
+- **Quiz je Lernfeld** (296 Fragen, Einfach- und Mehrfachauswahl) mit Erklärung zu jeder Antwort
 - **Prüfungssimulation**: die drei schriftlichen Prüfungsbereiche (Behandlungsassistenz, Betriebsorganisation und -verwaltung, Wirtschafts- und Sozialkunde) einzeln mit Timer; Gesamtergebnis gewichtet 40 : 40 : 20 mit den Bestehensregeln nach § 9 MedFAngAusbV und Hinweis auf die mündliche Ergänzungsprüfung; dazu ein gemischter Schnelltest
 - **Lernplan**: Prüfungstermin und Lerntage eintragen – die App verteilt alle offenen Lektionen, plant Quiz, Karteikarten, Rechentrainer und Fallaufgaben ein und reserviert die letzten zwei Wochen für Wiederholung und Prüfungssimulationen
 - **Fallaufgaben**: 6 durchgehende Patientenfälle (42 Fragen) vom Empfang bis zur Abrechnung, wie in der praktischen Prüfung
@@ -69,6 +69,7 @@ Jedes Lernfeld liegt in einer eigenen Datei unter `js/data/lfXX.js`:
 - `lessons`: Lektionen mit HTML-Inhalt (Kästen: `<div class="merke">`, `<div class="info">`, `<div class="achtung">`)
 - `cards`: Karteikarten `{ q, a }`
 - `quiz`: Fragen `{ q, options, correct, explanation }`; `correct` ist ein Index oder bei Mehrfachauswahl ein Array
+- Zusätzliche Lernfeld-Fragen stehen in `js/data/fragen-extra.js` und werden hinten an das Quiz des Lernfelds angehängt (neue Fragen immer ans Ende, damit die Fortschritts-IDs gleich bleiben)
 
 Nach Änderungen an Dateien die Versionsnummer `CACHE` in `sw.js` erhöhen, damit installierte Apps die neuen Inhalte laden.
 
