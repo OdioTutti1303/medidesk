@@ -762,3 +762,41 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
   .tag-meters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tag-clock { grid-column: 1 / -1; }
 }
+
+/* Abbildungen beschriften */
+.lq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 18px; }
+.lq-tile { display: grid; grid-template-rows: 150px auto; border: 1px solid var(--border); border-top: 4px solid var(--c); border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; overflow: hidden; transition: transform .15s, border-color .15s; }
+.lq-tile:hover, .lq-tile:focus-visible { transform: translateY(-2px); border-color: var(--c); }
+.lq-thumb.fig { margin: 0; padding: 10px; border: 0; border-radius: 0; display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.lq-thumb.fig svg { max-height: 130px; width: auto; max-width: 100%; }
+.lq-meta { display: grid; gap: 4px; padding: 12px 14px; }
+.lq-meta .pill { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
+.lq-meta .pill svg { width: 13px; height: 13px; }
+.lq-fig { margin: 0 0 14px; }
+.lq-fig svg { max-width: 680px; }
+.lq-slot { cursor: pointer; outline: none; }
+.lq-slot rect { fill: var(--surface); stroke: var(--primary); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.lq-slot text { fill: var(--muted); font-size: 13px; font-weight: 700; }
+.lq-slot.armed rect { fill: color-mix(in srgb, var(--primary) 14%, var(--surface)); animation: lq-blink 1.2s ease-in-out infinite; }
+.lq-slot.filled rect { stroke-dasharray: none; fill: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
+.lq-slot.filled text { fill: var(--text); }
+.lq-slot.ok rect { stroke: var(--ok); stroke-dasharray: none; fill: var(--ok-soft); }
+.lq-slot.ok text { fill: var(--ok); }
+.lq-slot.bad rect { stroke: var(--bad); stroke-dasharray: none; fill: var(--bad-soft); }
+.lq-slot.bad text { fill: var(--bad); }
+.lq-slot:hover rect, .lq-slot:focus-visible rect { stroke-width: 2.6; }
+@keyframes lq-blink { 50% { stroke-opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .lq-slot.armed rect { animation: none; } }
+.lq-hint { margin: 0 0 10px; }
+.lq-bank { display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px; }
+.lq-chip { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.lq-chip:hover { border-color: var(--primary); }
+.lq-chip.sel { background: var(--primary); border-color: var(--primary); color: #fff; }
+.lq-link { margin: -6px 0 18px; }
+.lq-thumb text { visibility: hidden; }
+.tag-intro { display: grid; gap: 12px; }
+.tag-intro p { margin: 0; }
+@media (max-width: 640px) {
+  .lq-fig { overflow-x: auto; padding: 10px; }
+  .lq-fig svg { min-width: 560px; }
+}

@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/beschriften"><span class="qi" style="--c:#be185d">${icon.quiz}</span><span><strong>Abbildungen beschriften</strong><small>Herz, EKG, Haut, Verdauung u. v. m. selbst beschriften</small></span></a>
         <a class="quick-card" href="#/merken"><span class="qi" style="--c:#0e7490">${icon.cards}</span><span><strong>Merk-Trainer</strong><small>Normwerte und Fachbegriffe in kurzen Runden</small></span></a>
         <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
         <a class="quick-card" href="#/glossar"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Fachsprache</strong><small>${glossary.length} medizinische Begriffe</small></span></a>
@@ -343,6 +344,7 @@
     // „Weiter" markiert die Lektion automatisch als gelesen
     const adv = $('[data-advance]');
     if (adv) adv.addEventListener('click', () => { S.read[l.key] = true; save(); });
+    labelLinks();
     if (l.check.length) kurzQuiz(l, $('#kurz'), showRead, next ? `#/lf/${lf.id}/${next.id}` : `#/quiz/${lf.id}`, next ? 'Nächste Lektion' : `Quiz zu LF ${lf.nr}`);
     window.scrollTo(0, 0);
   }
@@ -2419,9 +2421,8 @@
       const st = S.tag;
       render(`
         ${crumbs([['#/', 'Übersicht'], [null, 'Praxistag']])}
-        <section class="hero">
-          <span class="eyebrow">Simulation</span>
-          <h1>Praxistag am Empfang</h1>
+        <h1>Praxistag am Empfang</h1>
+        <section class="panel tag-intro">
           <p class="lead">Es ist 8 Uhr, die Praxis öffnet. Telefon, Tresen, Wartezimmer und Team melden sich gleichzeitig. Du entscheidest, <strong>wen du zuerst drannimmst</strong> und <strong>was du tust</strong> – wie im Praxisalltag und in der praktischen Prüfung.</p>
           <ul class="tag-rules">
             <li><strong>3 Wellen</strong> mit je 3 Situationen – darunter Notfälle, dringende Fälle und Routine.</li>
@@ -2563,6 +2564,179 @@
     }
 
     intro();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Abbildungen beschriften: Beschriftungen der Lektionsabbildungen ausblenden,
+  // Begriffe per Antippen an die richtige Stelle setzen.
+  // t = Indizes der <text>-Elemente, die zu einer Beschriftung gehören
+  // ---------------------------------------------------------------------------
+  const LABEL_FIGS = [
+    { id: 'herz', lf: 'lf05', lesson: 'herz-kreislauf', fig: 0, title: 'Das Herz', labels: [
+      ['Rechter Vorhof', [0, 1]], ['Linker Vorhof', [2, 3]], ['Rechte Kammer', [4, 5]], ['Linke Kammer', [6, 7]],
+      ['Trikuspidalklappe', [8]], ['Mitralklappe', [9]], ['Hohlvenen', [10, 11]], ['Lungenarterie', [12, 13]],
+      ['Lungenvenen', [14, 15]], ['Aorta', [16, 17]]] },
+    { id: 'kreislauf', lf: 'lf05', lesson: 'herz-kreislauf', fig: 1, title: 'Lungen- und Körperkreislauf', labels: [
+      ['Rechtes Herz', [2, 3]], ['Linkes Herz', [4, 5]], ['Lungenarterien', [8]], ['Lungenvenen', [9]],
+      ['Hohlvenen', [10]], ['Aorta, Arterien', [11]]] },
+    { id: 'ekg-elektroden', lf: 'lf05', lesson: 'ekg', fig: 0, title: 'EKG-Elektroden', labels: [
+      ['4. ICR', [0]], ['5. ICR', [1]], ['MCL', [2]], ['V1', [3]], ['V2', [4]], ['V3', [5]], ['V4', [6]], ['V5', [7]], ['V6', [8]]] },
+    { id: 'ekg-kurve', lf: 'lf05', lesson: 'ekg', fig: 1, title: 'EKG-Kurve', labels: [
+      ['P', [0]], ['Q', [1]], ['R', [2]], ['S', [3]], ['T', [4]], ['PQ-Zeit', [5]], ['QRS', [6]], ['ST', [7]]] },
+    { id: 'rettungskette', lf: 'lf05', lesson: 'rettungskette', fig: 0, title: 'Rettungskette', labels: [
+      ['Sofortmaßnahmen', [0, 1]], ['Notruf 112', [2, 3]], ['Erste Hilfe', [4, 5]], ['Rettungsdienst', [6, 7]], ['Krankenhaus', [8, 9]]] },
+    { id: 'gelenk', lf: 'lf04', lesson: 'skelett', fig: 0, title: 'Echtes Gelenk', labels: [
+      ['Gelenkkopf', [0, 1]], ['Gelenkknorpel', [2, 3]], ['Gelenkspalt', [4, 5]], ['Gelenkkapsel', [6]], ['Gelenkpfanne', [7, 8]], ['Band', [9, 10]]] },
+    { id: 'wirbelsaeule', lf: 'lf04', lesson: 'skelett', fig: 1, title: 'Wirbelsäule', labels: [
+      ['HWS · 7 Wirbel', [2]], ['BWS · 12 Wirbel', [4]], ['LWS · 5 Wirbel', [6]], ['Kreuzbein', [8]], ['Steißbein', [10]],
+      ['Lordose', [3]], ['Kyphose', [5]], ['Lordose', [7]], ['Kyphose', [9]]] },
+    { id: 'infektionskette', lf: 'lf03', lesson: 'mikrobiologie', fig: 0, title: 'Infektionskette', labels: [
+      ['Erreger', [0]], ['Infektionsquelle', [3, 4]], ['Übertragungsweg', [7, 8]], ['Eintrittspforte', [11, 12]], ['Empfänglicher Wirt', [15, 16]]] },
+    { id: 'verdauung', lf: 'lf09', lesson: 'verdauung', fig: 0, title: 'Verdauungstrakt', labels: [
+      ['Mundhöhle', [0]], ['Speiseröhre', [1, 2]], ['Leber', [3, 4]], ['Gallenblase', [5]], ['Zwölffingerdarm', [6, 7]],
+      ['Dickdarm', [8, 9]], ['Blinddarm', [10, 11]], ['Magen', [12, 13]], ['Bauchspeicheldrüse', [14, 15]], ['Dünndarm', [16, 17]], ['Mastdarm, After', [19, 20]]] },
+    { id: 'niere', lf: 'lf08', lesson: 'niere', fig: 0, title: 'Harnorgane', labels: [
+      ['Niere', [0, 1]], ['Nierenrinde', [2]], ['Nierenmark', [3]], ['Nierenbecken', [4]], ['Harnleiter', [5, 6]], ['Harnblase', [7, 8]], ['Harnröhre', [9, 10]]] },
+    { id: 'haut', lf: 'lf10', lesson: 'haut-wunden', fig: 0, title: 'Aufbau der Haut', labels: [
+      ['Haar', [0]], ['Talgdrüse', [1]], ['Schweißdrüse', [2, 3]], ['Blutgefäße', [4]],
+      ['Oberhaut (Epidermis)', [5, 6]], ['Lederhaut (Dermis)', [7, 8, 9]], ['Unterhaut (Subcutis)', [10, 11, 12]]] }
+  ];
+  const labelFig = new Map(LABEL_FIGS.map((f) => [f.id, f]));
+  function labelFigHtml(f) {
+    const l = lfById.get(f.lf)?.lessons.find((x) => x.id === f.lesson);
+    const figs = l ? l.content.match(/<figure[\s\S]*?<\/figure>/g) || [] : [];
+    return figs[f.fig] || '';
+  }
+  const labelBest = (id) => (S.label && S.label[id] ? S.label[id].best : null);
+
+  function viewLabelHome() {
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Abbildungen beschriften']])}
+      <h1>Abbildungen beschriften</h1>
+      <p class="lead">Die Beschriftungen sind ausgeblendet. Tippe einen Begriff an und dann die Stelle in der Abbildung, an die er gehört.</p>
+      <div class="lq-grid">
+        ${LABEL_FIGS.map((f) => {
+          const lf = lfById.get(f.lf); const b = labelBest(f.id);
+          return `<a class="lq-tile" href="#/beschriften/${f.id}" style="--c:${lf.color}">
+            <span class="lq-thumb fig">${labelFigHtml(f).replace(/<\/?figure[^>]*>/g, '').replace(/<figcaption[\s\S]*?<\/figcaption>/, '')}</span>
+            <span class="lq-meta"><strong>${esc(f.title)}</strong><small class="muted">LF ${lf.nr} · ${f.labels.length} Begriffe</small>
+            ${b === null ? '' : `<span class="pill ${b === 100 ? 'ok' : ''}">${b === 100 ? icon.check : ''}Bestes: ${b} %</span>`}</span>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'beschriften');
+  }
+
+  function viewLabel(id) {
+    const f = labelFig.get(id);
+    const figHtml = f && labelFigHtml(f);
+    if (!figHtml) return notFound();
+    const lf = lfById.get(f.lf);
+    const names = f.labels.map((x) => x[0]);
+    let placed; let sel; let checked; let order;
+    const reset = () => { placed = Array(names.length).fill(null); sel = null; checked = false; order = shuffle(range(names.length)); };
+    reset();
+
+    function draw() {
+      const svgPart = figHtml.replace(/^<figure[^>]*>/, '').replace(/<\/figure>$/, '').replace(/<figcaption[\s\S]*?<\/figcaption>/, '');
+      const idx = names.findIndex((_, i) => placed[i] === null);
+      const right = placed.filter((p, i) => p !== null && names[p] === names[i]).length;
+      render(`
+        ${crumbs([['#/beschriften', 'Abbildungen beschriften'], [null, f.title]])}
+        <div class="quiz-top"><span class="eyebrow">${lfBadge(lf)} ${esc(f.title)}</span><span class="muted">${placed.filter((p) => p !== null).length} von ${names.length} gesetzt</span></div>
+        <section class="panel lq">
+          <div class="fig lq-fig">${svgPart}</div>
+          ${checked ? `
+            <div class="feedback ${right === names.length ? 'ok' : 'bad'}" role="status">
+              <strong>${right} von ${names.length} richtig${right === names.length ? ' – perfekt!' : '.'}</strong>
+              <p>${right === names.length ? 'Alle Beschriftungen sitzen.' : 'Rot markierte Stellen zeigen jetzt den richtigen Begriff.'} <a href="#/lf/${f.lf}/${f.lesson}">Zur Lektion</a></p>
+            </div>
+            <div class="hero-actions"><button class="btn primary" id="lq-again" type="button">Noch einmal</button><a class="btn" href="#/beschriften">Andere Abbildung</a></div>`
+          : `
+            <p class="muted small lq-hint" aria-live="polite">${sel === null ? 'Tippe einen Begriff an, dann die passende Stelle (gestrichelter Kasten). Tippe einen gesetzten Begriff an, um ihn zu entfernen.' : `„${esc(names[sel])}“ – jetzt die Stelle antippen.`}</p>
+            <div class="lq-bank" role="group" aria-label="Begriffe">
+              ${order.filter((i) => !placed.includes(i)).map((i) => `<button class="lq-chip ${sel === i ? 'sel' : ''}" type="button" data-chip="${i}" aria-pressed="${sel === i}">${esc(names[i])}</button>`).join('')}
+            </div>
+            <div class="quiz-actions"><button class="btn ghost" id="lq-reset" type="button">Zurücksetzen</button><button class="btn primary" id="lq-check" type="button" ${idx === -1 ? '' : 'disabled'}>Prüfen</button></div>`}
+        </section>
+      `, 'beschriften');
+      decorate();
+      if (checked) { $('#lq-again').addEventListener('click', () => { reset(); draw(); }); return; }
+      $$('[data-chip]', view).forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.chip; sel = sel === i ? null : i; draw(); $(`[data-chip="${i}"]`)?.focus(); }));
+      $('#lq-reset').addEventListener('click', () => { reset(); draw(); });
+      $('#lq-check').addEventListener('click', () => {
+        checked = true;
+        const score = pct(placed.filter((p, i) => names[p] === names[i]).length, names.length);
+        S.label = S.label || {};
+        const prev = S.label[id] || { best: 0, rounds: 0 };
+        S.label[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+        touchStreak(); save();
+        draw();
+      });
+    }
+
+    // Beschriftungen ausblenden und an ihrer Stelle antippbare Felder einsetzen
+    function decorate() {
+      const svg = $('.lq-fig svg');
+      const texts = $$('text', svg);
+      const NS = 'http://www.w3.org/2000/svg';
+      const layer = document.createElementNS(NS, 'g');
+      layer.setAttribute('class', 'lq-layer');
+      f.labels.forEach(([, ti], slot) => {
+        const els = ti.map((k) => texts[k]).filter(Boolean);
+        if (!els.length) return;
+        const boxes = els.map((e) => e.getBBox());
+        const x0 = Math.min(...boxes.map((b) => b.x)) - 4; const y0 = Math.min(...boxes.map((b) => b.y)) - 3;
+        const x1 = Math.max(...boxes.map((b) => b.x + b.width)) + 4; const y1 = Math.max(...boxes.map((b) => b.y + b.height)) + 3;
+        const w = Math.min(Math.max(x1 - x0, 24), 150); const h = 24; // kompakt, auch bei mehrzeiligen Beschriftungen
+        const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2;
+        els.forEach((e) => { e.style.visibility = 'hidden'; });
+        const p = placed[slot];
+        const ok = checked && p !== null && names[p] === names[slot];
+        const state = checked ? (ok ? 'ok' : 'bad') : p !== null ? 'filled' : sel !== null ? 'armed' : '';
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', `lq-slot ${state}`);
+        if (!checked) { g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button'); }
+        g.dataset.slot = slot;
+        g.setAttribute('aria-label', p !== null ? `Stelle ${slot + 1}: ${names[p]}${checked ? (ok ? ', richtig' : `, falsch – richtig: ${names[slot]}`) : ', antippen zum Entfernen'}` : `Stelle ${slot + 1}: leer`);
+        const word = checked && !ok ? names[slot] : p !== null ? names[p] : String(slot + 1);
+        const tw = Math.max(w, word.length * 7.6 + 10);
+        const rect = document.createElementNS(NS, 'rect');
+        Object.entries({ x: cx - tw / 2, y: cy - h / 2, width: tw, height: h, rx: 6 }).forEach(([k, v]) => rect.setAttribute(k, v));
+        const t = document.createElementNS(NS, 'text');
+        Object.entries({ x: cx, y: cy + 4.5, 'text-anchor': 'middle' }).forEach(([k, v]) => t.setAttribute(k, v));
+        t.textContent = word;
+        g.append(rect, t);
+        layer.append(g);
+      });
+      svg.append(layer);
+      if (checked) return;
+      const act = (slot) => {
+        if (sel === null && placed[slot] !== null) { placed[slot] = null; draw(); return; }
+        if (sel === null) { toast('Erst einen Begriff unten antippen.'); return; }
+        placed[slot] = sel; sel = null; draw(); // ersetzt ggf. einen schon gesetzten Begriff
+        const nextChip = $('[data-chip]'); if (nextChip) nextChip.focus(); else $('#lq-check').focus();
+      };
+      $$('.lq-slot', svg).forEach((g) => {
+        g.addEventListener('click', () => act(+g.dataset.slot));
+        g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(+g.dataset.slot); } });
+      });
+    }
+
+    draw();
+  }
+
+  function labelLinks() {
+    // In Lektionen unter passende Abbildungen einen Link zum Beschriften setzen
+    const m = location.hash.match(/^#\/lf\/([\w-]+)\/([\w-]+)$/);
+    if (!m) return;
+    const figs = $$('.prose figure.fig', view);
+    LABEL_FIGS.filter((f) => f.lf === m[1] && f.lesson === m[2]).forEach((f) => {
+      const fig = figs[f.fig];
+      if (fig && !fig.nextElementSibling?.classList.contains('lq-link')) {
+        fig.insertAdjacentHTML('afterend', `<p class="lq-link"><a class="btn" href="#/beschriften/${f.id}">${icon.quiz}Abbildung selbst beschriften</a></p>`);
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -3330,6 +3504,8 @@
     [/^#\/praxis$/, viewPraxisHome],
     [/^#\/pruefergespraech$/, viewOral],
     [/^#\/praxistag$/, viewPraxistag],
+    [/^#\/beschriften$/, viewLabelHome],
+    [/^#\/beschriften\/([\w-]+)$/, viewLabel],
     [/^#\/praxis\/([\w-]+)$/, viewPraxis],
     [/^#\/rechnen$/, viewCalcHome],
     [/^#\/rechnen\/([\w-]+)$/, viewCalcRun],
