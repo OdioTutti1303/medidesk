@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/instrumente"><span class="qi" style="--c:#475569">${icon.check}</span><span><strong>Instrumentenkunde</strong><small>Pinzetten, Scheren, Klemmen am Bild erkennen</small></span></a>
         <a class="quick-card" href="#/pruefer"><span class="qi" style="--c:#0f766e">${icon.quiz}</span><span><strong>Prüfer-Modus zu zweit</strong><small>Gegenseitig prüfen wie in der echten Prüfung</small></span></a>
         <a class="quick-card" href="#/patientin"><span class="qi" style="--c:#c2410c">${icon.flag}</span><span><strong>Ein Jahr mit Frau Brandt</strong><small>Patientin begleiten – Entscheidungen wirken nach</small></span></a>
         <a class="quick-card" href="#/berichtsheft"><span class="qi" style="--c:#a16207">${icon.book}</span><span><strong>Berichtsheft-Helfer</strong><small>Wochenentwurf aus deiner Lernwoche</small></span></a>
@@ -3889,7 +3890,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4299,6 +4300,203 @@
     }
 
     brief();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Instrumentenkunde: gezeichnete Instrumente mit Lupe aufs Schlüsselmerkmal
+  // ---------------------------------------------------------------------------
+  const INSTR = window.MFA_INSTRUMENTE || [];
+  const instrById = new Map(INSTR.map((x) => [x.id, x]));
+  let instrUid = 0;
+  const mirrorY = (d) => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (m, x, y) => `${x} ${+(150 - y).toFixed(1)}`);
+
+  function instrShape(d) {
+    const ST = 'class="in-steel"';
+    const LN = 'class="in-line"';
+    const out = [];
+    const lines = (arr) => arr.map(([x1, y1, x2, y2]) => `<line ${LN} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`).join('');
+    // Ringgriffe, Schenkel, Schluss und Raste für scheren- und klemmenartige Instrumente
+    const handles = (jx, raste) => {
+      const up = `M ${jx} 71 L 322 49 L 330 55 L ${jx} 76 Z`;
+      out.push(`<path ${ST} d="${up}"/><path ${ST} d="${mirrorY(up)}"/>`);
+      out.push(`<circle class="in-ring" cx="344" cy="42" r="15"/><circle class="in-ring" cx="344" cy="108" r="15"/>`);
+      if (raste) {
+        const zz = (y, dir) => `M 300 ${y} ${[0, 1, 2, 3, 4].map((k) => `L ${303 + k * 4} ${y + dir * 4} L ${305 + k * 4} ${y}`).join(' ')}`;
+        out.push(`<path class="in-raste" d="${zz(60, 1)}"/><path class="in-raste" d="${zz(90, -1)}"/>`);
+      }
+      out.push(`<circle ${ST} cx="${jx}" cy="75" r="8"/><circle class="in-dark" cx="${jx}" cy="75" r="2.5"/>`);
+    };
+    switch (d.type) {
+      case 'pinzette': {
+        const up = d.tip === 'fein' ? 'M 8 66.5 L 160 60 L 372 66 L 372 74 L 160 66 L 9 67.5 Z' : 'M 24 63 L 160 60 L 372 66 L 372 74 L 160 66 L 26 69 Z';
+        out.push(`<path ${ST} d="${up}"/><path ${ST} d="${mirrorY(up)}"/>`);
+        out.push(`<rect ${ST} x="364" y="62" width="16" height="26" rx="4"/>`);
+        const grip = []; for (let x = 228; x <= 300; x += 8) { const y = 60 + (x - 160) * 6 / 212; grip.push([x, y + 1, x, y + 5], [x, 150 - y - 1, x, 150 - y - 5]); }
+        out.push(lines(grip));
+        if (d.tip === 'zahn') {
+          out.push(`<path ${ST} d="M 26 68.8 L 29 75.5 L 32 68.6 Z"/><path ${ST} d="M 23 81.2 L 25.5 74.5 L 28 81.2 Z M 32 81.4 L 34.5 74.5 L 37 81.4 Z"/>`);
+        } else if (d.tip === 'riffel') {
+          const rf = []; for (let x = 30; x <= 70; x += 4) { const yi = 69 - (x - 26) * 3 / 134; rf.push([x, yi, x - 1.5, yi + 2.2], [x, 150 - yi, x - 1.5, 150 - yi - 2.2]); }
+          out.push(`<g class="in-riffel">${lines(rf)}</g>`);
+        }
+        break;
+      }
+      case 'schere': {
+        const jx = 200; handles(jx, false);
+        const blade = (kind) => (kind === 'stumpf' ? `M ${jx} 70 L 66 61.5 Q 53 59.5 54.5 65 Q 56 67.5 62 66.5 L ${jx} 77 Z` : `M ${jx} 70 L 54 62 L 61 66 L ${jx} 77 Z`);
+        out.push(`<path ${ST} d="${blade(d.a)}"/><path ${ST} d="${mirrorY(blade(d.b))}"/>`);
+        if (d.kehle) out.push('<circle class="in-bg" cx="69" cy="83.6" r="2.6"/>');
+        handles(jx, false); // Schluss über die Blätter zeichnen
+        break;
+      }
+      case 'verband': {
+        const jx = 210; handles(jx, false);
+        const up = `M ${jx} 68 L 80 70 L 72 74 L ${jx} 75 Z`;
+        const lo = `M ${jx} 82 L 86 79 L ${jx} 75 Z`;
+        out.push(`<g transform="rotate(22 ${jx} 75)"><path ${ST} d="${up}"/><path ${ST} d="${lo}"/><ellipse ${ST} cx="80" cy="79" rx="9" ry="4.5"/><line ${LN} x1="${jx - 6}" y1="75" x2="84" y2="75"/></g>`);
+        handles(jx, false);
+        break;
+      }
+      case 'nadelhalter': {
+        const jx = 155; handles(jx, true);
+        const jaw = `M ${jx} 66 L 98 70 L 94 75 L ${jx} 75 Z`;
+        out.push(`<path ${ST} d="${jaw}"/><path ${ST} d="${mirrorY(jaw)}"/>`);
+        const ch = []; for (let x = 100; x <= 145; x += 5) ch.push([x, 69, x + 5, 81], [x + 5, 69, x, 81]);
+        out.push(`<g class="in-hatch">${lines(ch)}</g>`);
+        out.push(`<line ${LN} x1="96" y1="75" x2="${jx - 6}" y2="75"/>`);
+        handles(jx, true);
+        break;
+      }
+      case 'klemme': {
+        const jx = 190; handles(jx, true);
+        const jaw = `M ${jx} 68 L 58 73 L 56 75 L ${jx} 75 Z`;
+        out.push(`<path ${ST} d="${jaw}"/><path ${ST} d="${mirrorY(jaw)}"/>`);
+        const rf = []; for (let x = 64; x <= 180; x += 6) { const h = 2 + (x - 56) * 5 / 134; rf.push([x, 75 - h, x, 75 + h]); }
+        out.push(lines(rf));
+        if (d.zahn) out.push('<path class="in-dark" d="M 57 74 L 62 68.5 L 64 74 Z M 57 76 L 60 80 L 62 76 Z M 63 76 L 66 80.5 L 68 76 Z"/>');
+        handles(jx, true);
+        break;
+      }
+      case 'kornzange': {
+        const jx = 215; handles(jx, true);
+        const arm = `M ${jx} 68 L 70 68 L 70 73 L ${jx} 75 Z`;
+        out.push(`<path ${ST} d="${arm}"/><path ${ST} d="${mirrorY(arm)}"/>`);
+        out.push(`<ellipse ${ST} cx="46" cy="69" rx="26" ry="7"/><ellipse class="in-bg" cx="46" cy="68" rx="16" ry="3"/>`);
+        out.push(`<ellipse ${ST} cx="46" cy="81" rx="26" ry="7"/><ellipse class="in-bg" cx="46" cy="82" rx="16" ry="3"/>`);
+        const rf = []; for (let x = 26; x <= 66; x += 5) rf.push([x, 74.5, x, 76], [x, 74, x, 75.5]);
+        out.push(lines(rf));
+        handles(jx, true);
+        break;
+      }
+      case 'skalpell': {
+        out.push(`<rect ${ST} x="170" y="68" width="210" height="14" rx="3"/>`);
+        const gr = []; for (let x = 230; x <= 320; x += 6) gr.push([x, 70, x, 80]);
+        out.push(lines(gr));
+        out.push(d.klinge === 11
+          ? `<path class="in-blade" d="M 172 69 L 66 69 L 172 81 Z"/>`
+          : `<path class="in-blade" d="M 172 69 L 132 69 Q 112 70 114 77 Q 124 82 172 81 Z"/>`);
+        out.push(`<line ${LN} x1="160" y1="72" x2="172" y2="72"/>`);
+        break;
+      }
+      case 'loeffel': {
+        out.push(`<rect ${ST} x="200" y="69" width="180" height="12" rx="4"/>`);
+        out.push(`<path ${ST} d="M 200 72 L 92 74 L 92 76 L 200 78 Z"/>`);
+        out.push(`<ellipse ${ST} cx="72" cy="75" rx="22" ry="12"/><ellipse class="in-dark" cx="71" cy="75" rx="17" ry="8"/>`);
+        const gr = []; for (let x = 250; x <= 330; x += 8) gr.push([x, 71, x, 79]);
+        out.push(lines(gr));
+        break;
+      }
+      case 'sonde': {
+        out.push('<path class="in-wire" d="M 36 75 L 364 75"/>');
+        out.push(`<circle ${ST} cx="33" cy="75" r="4.5"/><circle ${ST} cx="367" cy="75" r="4.5"/>`);
+        break;
+      }
+      default: break;
+    }
+    return out.join('');
+  }
+
+  // Ganzes Instrument mit Lupe; small = Miniatur ohne Lupe
+  function instrSvg(it, small) {
+    const u = `in${++instrUid}`;
+    const [fx, fy] = it.lens;
+    const body = instrShape(it.draw);
+    if (small) return `<svg class="in-svg small" viewBox="0 20 400 110" role="img" aria-label="Instrument"><g>${body}</g></svg>`;
+    return `<svg class="in-svg" viewBox="0 0 560 150" role="img" aria-label="Zeichnung eines Instruments mit Lupe auf die Spitze">
+      <defs><clipPath id="${u}c"><circle cx="482" cy="75" r="62"/></clipPath></defs>
+      <g id="${u}">${body}</g>
+      <circle class="in-lens-ring" cx="${fx}" cy="${fy}" r="18"/>
+      <line class="in-lens-link" x1="${fx + 18}" y1="${fy}" x2="420" y2="75"/>
+      <circle class="in-lens-bg" cx="482" cy="75" r="62"/>
+      <g clip-path="url(#${u}c)"><use href="#${u}" transform="translate(482 75) scale(3.4) translate(${-fx} ${-fy})"/></g>
+      <circle class="in-lens-ring" cx="482" cy="75" r="62"/>
+    </svg>`;
+  }
+
+  function instrQuestions(n) {
+    const pick = shuffle(INSTR.slice()).slice(0, n);
+    return pick.map((it, i) => {
+      const same = shuffle(INSTR.filter((x) => x.id !== it.id && x.fam === it.fam));
+      const other = shuffle(INSTR.filter((x) => x.id !== it.id && x.fam !== it.fam));
+      const opts = shuffle([it, ...same.concat(other).slice(0, 3)]);
+      return { it, opts, kind: i % 3 === 2 ? 'zweck' : 'bild' };
+    });
+  }
+
+  function viewInstrHome() {
+    const st = S.instr || {};
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Instrumentenkunde']])}
+      <h1>Instrumentenkunde</h1>
+      <p class="lead">Chirurgische oder anatomische Pinzette? Péan oder Kocher? Erkenne ${INSTR.length} Instrumente der kleinen Chirurgie am Bild – die Lupe zeigt das entscheidende Merkmal. Bei manchen Fragen bekommst du die Situation und wählst das passende Instrument.</p>
+      <div class="hero-actions"><a class="btn primary" href="#/instrumente/quiz">${icon.quiz}Quiz starten (10 Fragen)</a>${st.best != null ? `<span class="pill ${st.best >= 90 ? 'ok' : ''}">Bestes Ergebnis: ${st.best} %</span>` : ''}</div>
+      <h2 class="section-title">Alle Instrumente</h2>
+      <div class="in-grid">
+        ${INSTR.map((it) => `<article class="in-card">${instrSvg(it)}<h3>${esc(it.name)}</h3><p><strong>Merkmal:</strong> ${esc(it.merkmal)}</p><p><strong>Verwendung:</strong> ${esc(it.zweck)}</p></article>`).join('')}
+      </div>
+      <p class="muted small">Die Zeichnungen sind vereinfacht. Formen und Namen unterscheiden sich je nach Hersteller – im Zweifel gilt das, was in deiner Praxis verwendet wird.</p>
+    `, 'instrumente');
+  }
+
+  function viewInstrQuiz() {
+    const qs = instrQuestions(10);
+    let i = 0; let right = 0; const started = Date.now();
+    const crumbItems = [['#/instrumente', 'Instrumentenkunde'], [null, 'Quiz']];
+    function draw(sel) {
+      const q = qs[i];
+      const done = sel != null;
+      const ok = done && q.opts[sel] === q.it;
+      render(`${crumbs(crumbItems)}
+        <div class="quiz-top"><span class="eyebrow">Instrumentenkunde</span><span class="muted">Frage ${i + 1} von ${qs.length}</span></div>
+        ${progressBar(pct(i + (done ? 1 : 0), qs.length), 'var(--primary)')}
+        ${q.kind === 'bild'
+          ? `<h1 class="in-q">Wie heißt dieses Instrument?</h1><div class="in-stage">${instrSvg(q.it)}</div>
+             <div class="options">${q.opts.map((o, k) => `<button class="option ${done ? (o === q.it ? 'correct' : k === sel ? 'wrong' : '') : ''}" type="button" data-k="${k}" ${done ? 'disabled' : ''}><span class="key">${'ABCD'[k]}</span><span>${esc(o.name)}</span></button>`).join('')}</div>`
+          : `<h1 class="in-q">${esc(q.it.aufgabe)}</h1><p class="muted">Welches Instrument reichst du an?</p>
+             <div class="in-pick">${q.opts.map((o, k) => `<button class="in-opt ${done ? (o === q.it ? 'correct' : k === sel ? 'wrong' : '') : ''}" type="button" data-k="${k}" ${done ? 'disabled' : ''} aria-label="Antwort ${'ABCD'[k]}${done ? ': ' + esc(o.name) : ''}"><span class="key">${'ABCD'[k]}</span>${instrSvg(o)}${done ? `<small>${esc(o.name)}</small>` : ''}</button>`).join('')}</div>`}
+        ${done ? `<div class="feedback ${ok ? 'ok' : 'bad'}" role="status"><strong>${ok ? 'Richtig!' : `Das ist: ${esc(q.it.name)}`}</strong><p><strong>Merkmal:</strong> ${esc(q.it.merkmal)} <strong>Verwendung:</strong> ${esc(q.it.zweck)}</p></div>
+          <div class="quiz-actions"><button class="btn primary" id="in-next" type="button">${i < qs.length - 1 ? 'Nächste Frage' : 'Auswertung'}${icon.arrowR}</button></div>` : ''}
+      `, 'instrumente');
+      if (!done) $$('[data-k]', view).forEach((b) => b.addEventListener('click', () => { const k = +b.dataset.k; if (q.opts[k] === q.it) right++; draw(k); $('#in-next')?.focus(); }));
+      else $('#in-next').addEventListener('click', () => { if (i < qs.length - 1) { i++; draw(); window.scrollTo(0, 0); } else finish(); });
+    }
+    function finish() {
+      const score = pct(right, qs.length);
+      const prev = S.instr || { best: 0, rounds: 0 };
+      S.instr = { best: Math.max(prev.best || 0, score), last: score, rounds: (prev.rounds || 0) + 1, at: Date.now() };
+      logAct('instr', 'Instrumentenkunde', 'lf10');
+      touchStreak(); save();
+      const sec = Math.round((Date.now() - started) / 1000);
+      render(`${crumbs(crumbItems)}
+        <section class="panel st-intro">
+          <span class="eyebrow">Ergebnis</span>
+          <h1>${right} von ${qs.length} richtig (${score} %)</h1>
+          <p class="muted">Zeit: ${Math.floor(sec / 60)}:${pad2(sec % 60)}</p>
+          <div class="hero-actions"><a class="btn primary" href="#/instrumente/quiz" id="in-again">Neue Runde</a><a class="btn ghost" href="#/instrumente">Alle Instrumente ansehen</a></div>
+        </section>`, 'instrumente');
+      $('#in-again').addEventListener('click', (e) => { e.preventDefault(); viewInstrQuiz(); });
+    }
+    draw();
   }
 
   // ---------------------------------------------------------------------------
@@ -5076,6 +5274,8 @@
     [/^#\/hoeren$/, viewHoeren],
     [/^#\/patientin$/, viewStoryHome],
     [/^#\/pruefer$/, viewPrueferHome],
+    [/^#\/instrumente$/, viewInstrHome],
+    [/^#\/instrumente\/quiz$/, viewInstrQuiz],
     [/^#\/pruefer\/pruefung$/, viewPrueferRun],
     [/^#\/patientin\/([\w-]+)$/, viewStory],
     [/^#\/berichtsheft$/, () => viewBericht(0)],
