@@ -56,6 +56,10 @@
   const glossaryCards = glossary.map((g) => ({ id: g.id, front: g.term, back: g.def, lf: null, cat: g.cat }));
   const allQuestions = LF.flatMap((lf) => lf.quiz);
   const qById = new Map(allQuestions.map((q) => [q.id, q]));
+  // Zusatzfragen für die Prüfungsbereiche: Abrechnung (Betriebsorganisation) und Wirtschafts- und Sozialkunde
+  const ABR_QUIZ = ((window.MFA_ABRECHNUNG || {}).fragen || []).map((f, i) => ({ id: `abr-q${i + 1}`, q: f.q, options: f.o, correct: [].concat(f.c), explanation: f.e, lf: LF.find((x) => x.nr === 2) })).filter((q) => q.lf);
+  const WISO_QUIZ = (window.MFA_WISO || []).map((q, i) => ({ ...q, id: `wiso-q${i + 1}`, lf: LF.find((x) => x.nr === q.lf) || LF.find((x) => x.nr === 12), correct: [].concat(q.correct) })).filter((q) => q.lf);
+  ABR_QUIZ.concat(WISO_QUIZ).forEach((q) => qById.set(q.id, q));
   // Kurzquiz: 3 Fragen pro Lektion; falsche Antworten landen ebenfalls im Fehlerkorb
   const KURZ = window.MFA_KURZ || {};
   LF.forEach((lf) => lf.lessons.forEach((l) => {
@@ -219,7 +223,7 @@
       ${homePlanBox()}
 
       <section class="quick">
-        <a class="quick-card" href="#/pruefung"><span class="qi" style="--c:#0f766e">${icon.flag}</span><span><strong>Prüfungssimulation</strong><small>30 gemischte Fragen, 45 Minuten, mit Note</small></span></a>
+        <a class="quick-card" href="#/pruefung"><span class="qi" style="--c:#0f766e">${icon.flag}</span><span><strong>Prüfungssimulation</strong><small>3 Prüfungsbereiche mit Gesamtnote wie bei der Kammer</small></span></a>
         <a class="quick-card" href="#/karten"><span class="qi" style="--c:#7c3aed">${icon.cards}</span><span><strong>Karteikarten</strong><small>Wiederholen mit dem Lernkartei-Prinzip</small></span></a>
         <a class="quick-card" href="#/faelle"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Fallaufgaben</strong><small>Patientenfälle vom Empfang bis zur Abrechnung</small></span></a>
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
@@ -544,7 +548,7 @@
           ${ring(score, 150, `${right} von ${items.length}`)}
           <div>
             <p class="eyebrow">${esc(title)} – Auswertung</p>
-            <h1>${mode === 'exam' ? (passed ? 'Bestanden!' : 'Nicht bestanden') : score >= 80 ? 'Sehr stark!' : score >= 50 ? 'Gut gemacht!' : 'Dranbleiben!'}</h1>
+            <h1>${mode === 'exam' ? (opts.bereich ? (passed ? 'Bereich bestanden!' : 'Bereich nicht ausreichend') : (passed ? 'Bestanden!' : 'Nicht bestanden')) : score >= 80 ? 'Sehr stark!' : score >= 50 ? 'Gut gemacht!' : 'Dranbleiben!'}</h1>
             <p class="lead">${mode === 'exam' ? `Note: <strong>${g.note} (${g.label})</strong> · Bestehensgrenze 50 %` : `${right} von ${items.length} Fragen richtig beantwortet.`}</p>
             <div class="hero-actions">
               <button class="btn primary" id="again" type="button">Nochmal</button>
@@ -553,6 +557,7 @@
             </div>
           </div>
         </section>
+        ${opts.resultNote ? opts.resultNote() : ''}
         <h2 class="section-title">Alle Fragen im Überblick</h2>
         <div class="review">
           ${items.map((it, i) => {
@@ -637,32 +642,116 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Prüfungssimulation
+  // Prüfungssimulation – nach den Prüfungsbereichen der schriftlichen Abschlussprüfung
+  // (§ 9 MedFAngAusbV: Behandlungsassistenz 120 Min/40 %, Betriebsorganisation und
+  //  -verwaltung 120 Min/40 %, Wirtschafts- und Sozialkunde 60 Min/20 %)
   // ---------------------------------------------------------------------------
   const EXAM_SIZE = 30;
   const EXAM_MIN = 45;
+  const lfByNr = (n) => LF.find((x) => x.nr === n);
+  const BEREICHE = [
+    { id: 'ba', title: 'Behandlungsassistenz', short: 'Behandlungsassistenz', color: '#b91c1c', lfs: [3, 4, 5, 8, 9, 10, 11], extra: [], weight: 40, real: 120, size: 30, min: 45,
+      desc: 'Hygiene, Notfälle, Diagnostik und Therapie, Labor, Prävention, Wundversorgung' },
+    { id: 'bo', title: 'Betriebsorganisation und -verwaltung', short: 'Betriebsorganisation', color: '#0369a1', lfs: [2, 6, 7], extra: ABR_QUIZ, weight: 40, real: 120, size: 30, min: 45,
+      desc: 'Empfang, Praxisabläufe, Qualitätsmanagement, Materialwirtschaft, Abrechnung' },
+    { id: 'wiso', title: 'Wirtschafts- und Sozialkunde', short: 'WiSo', color: '#a16207', lfs: [1, 12], extra: WISO_QUIZ, weight: 20, real: 60, size: 20, min: 25,
+      desc: 'Ausbildung, Arbeits- und Tarifrecht, Sozialversicherung, Verträge, Wirtschaft' }
+  ];
+  BEREICHE.forEach((b) => {
+    b.pools = b.lfs.map((n) => (lfByNr(n) || { quiz: [] }).quiz).concat(b.extra.length ? [b.extra] : []);
+    b.count = b.pools.reduce((a, p) => a + p.length, 0);
+  });
+  const bereichById = new Map(BEREICHE.map((b) => [b.id, b]));
+  const lastExam = (id) => S.exams.slice().reverse().find((e) => e.bereich === id);
+
+  // Bestehensregeln nach § 9 Abs. 5–7 MedFAngAusbV
+  function writtenOverall() {
+    const res = BEREICHE.map((b) => ({ b, e: lastExam(b.id) }));
+    if (res.some((r) => !r.e)) return { res, complete: false };
+    const judge = (scores) => {
+      const total = Math.round(res.reduce((a, r, i) => a + scores[i] * r.b.weight, 0) / 100);
+      const ok = scores.filter((x) => x >= 50).length;
+      const ungen = scores.some((x) => x < 30);
+      return { total, ok, ungen, passed: total >= 50 && ok >= 2 && !ungen };
+    };
+    const scores = res.map((r) => r.e.score);
+    const { total, ok, ungen, passed } = judge(scores);
+    // Ergänzungsprüfung: bis zu zwei Bereiche mangelhaft, der übrige mind. ausreichend,
+    // und sie muss den Ausschlag geben können (bestes Ergebnis mündlich, Gewichtung 2 : 1)
+    const mangelhaft = scores.map((x, i) => (x >= 30 && x < 50 ? i : -1)).filter((i) => i >= 0);
+    const ergaenzung = !passed && !ungen && mangelhaft.length >= 1 && mangelhaft.length <= 2 && ok === BEREICHE.length - mangelhaft.length
+      && mangelhaft.some((i) => judge(scores.map((x, j) => (j === i ? Math.round((2 * x + 100) / 3) : x))).passed);
+    const reasons = [];
+    if (total < 50) reasons.push('das gewichtete Gesamtergebnis liegt unter 50 Punkten');
+    if (ok < 2) reasons.push('weniger als zwei Bereiche sind mindestens ausreichend');
+    if (ungen) reasons.push('ein Bereich ist ungenügend (unter 30 Punkten)');
+    return { res, complete: true, total, passed, ergaenzung, reasons };
+  }
+
+  function overallPanel() {
+    const o = writtenOverall();
+    if (!o.complete) {
+      const missing = o.res.filter((r) => !r.e).map((r) => r.b.title);
+      return `<div class="panel exam-overall">
+        <h3>Gesamtergebnis schriftliche Prüfung</h3>
+        <p class="muted">Schreibe alle drei Bereiche, dann berechnet die App dein Gesamtergebnis wie die Kammer: gewichtet 40 : 40 : 20, mit den Bestehensregeln. Noch offen: ${missing.map(esc).join(', ')}.</p>
+      </div>`;
+    }
+    const g = grade(o.total);
+    return `<div class="panel exam-overall ${o.passed ? 'ok' : 'bad'}">
+      <h3>Gesamtergebnis schriftliche Prüfung</h3>
+      <div class="exam-overall-row">
+        ${ring(o.total, 96, `${o.total} Punkte`)}
+        <div>
+          <p class="exam-verdict">${o.passed ? `${icon.check}Schriftlicher Teil bestanden` : `${icon.x}Schriftlicher Teil nicht bestanden`} · Note ${g.note} (${g.label})</p>
+          <ul class="exam-overall-list">
+            ${o.res.map((r) => `<li><span>${esc(r.b.title)} <small class="muted">(${r.b.weight} %)</small></span><span class="pill ${r.e.score >= 50 ? 'ok' : 'bad'}">${r.e.score} P. · ${grade(r.e.score).note}</span></li>`).join('')}
+          </ul>
+          ${o.passed ? '' : `<p class="small">Grund: ${o.reasons.join('; ')}.</p>`}
+          ${o.ergaenzung ? '<p class="small"><strong>Mündliche Ergänzungsprüfung:</strong> Mit diesem Ergebnis könntest du in einem mangelhaften Bereich eine mündliche Ergänzungsprüfung (max. 15 Minuten) beantragen. Das schriftliche und das mündliche Ergebnis werden im Verhältnis 2 : 1 gewichtet.</p>' : ''}
+          <p class="muted small">Grundlage ist jeweils dein letzter Durchgang je Bereich.</p>
+        </div>
+      </div>
+    </div>`;
+  }
 
   function viewExamHome() {
-    const hist = S.exams.slice(-8).reverse();
+    const hist = S.exams.slice(-10).reverse();
     render(`
       <h1>Prüfungssimulation</h1>
-      <p class="lead">Teste dich wie in der schriftlichen Abschlussprüfung: ${EXAM_SIZE} zufällige Fragen aus allen Lernfeldern, ${EXAM_MIN} Minuten Zeit, Auswertung erst am Ende.</p>
+      <p class="lead">Die schriftliche Abschlussprüfung besteht aus drei Prüfungsbereichen. Übe jeden Bereich einzeln unter Zeitdruck – die App rechnet daraus dein Gesamtergebnis nach den Regeln der Prüfungsordnung.</p>
+      <div class="lf-grid exam-bereiche">
+        ${BEREICHE.map((b) => {
+          const e = lastExam(b.id);
+          return `<a class="lf-card" href="#/pruefung/${b.id}" style="--c:${b.color}">
+            <div class="lf-card-top"><span class="lf-badge" style="--c:${b.color}">${b.weight} %</span><span class="lf-pct">${e ? `Note ${grade(e.score).note}` : ''}</span></div>
+            <h3>${esc(b.title)}</h3>
+            <p>${esc(b.desc)}</p>
+            ${progressBar(e ? e.score : 0, b.color)}
+            <div class="lf-meta"><span>${icon.quiz}${b.size} Fragen</span><span>${icon.clock}${b.min} Min</span><span>${b.count} im Pool</span></div>
+          </a>`;
+        }).join('')}
+      </div>
+      ${overallPanel()}
       <div class="exam-start">
         <div class="panel">
-          <h3>So läuft's ab</h3>
+          <h3>So läuft die echte Prüfung</h3>
           <ul class="checklist">
-            <li>${icon.check}Fragen aus allen ${LF.length} Lernfeldern, gleichmäßig gemischt</li>
-            <li>${icon.check}Du kannst zwischen den Fragen hin- und herspringen</li>
-            <li>${icon.check}Kein Feedback während der Prüfung</li>
-            <li>${icon.check}Note nach dem 100-Punkte-Schlüssel der Kammern, bestanden ab 50 %</li>
-            <li>${icon.check}Falsch beantwortete Fragen landen im Fehlerkorb</li>
+            <li>${icon.check}Behandlungsassistenz: höchstens 120 Minuten, zählt 40 %</li>
+            <li>${icon.check}Betriebsorganisation und -verwaltung: höchstens 120 Minuten, zählt 40 %</li>
+            <li>${icon.check}Wirtschafts- und Sozialkunde: höchstens 60 Minuten, zählt 20 %</li>
+            <li>${icon.check}Bestanden, wenn der schriftliche Teil insgesamt und mindestens zwei Bereiche mindestens ausreichend sind – und kein Bereich ungenügend</li>
+            <li>${icon.check}Dazu kommt die praktische Prüfung (max. 75 Minuten inkl. Fachgespräch)</li>
           </ul>
-          <a class="btn primary big" href="#/pruefung/start">${icon.flag}Prüfung starten</a>
+          <p class="muted small">Die Simulation ist kürzer als die echte Prüfung. Aufgabenart und Ablauf legt deine Ärztekammer fest. Falsch beantwortete Fragen landen im Fehlerkorb.</p>
         </div>
         <div class="panel">
-          <h3>Bisherige Ergebnisse</h3>
-          ${hist.length ? `<table class="tbl"><thead><tr><th>Datum</th><th>Ergebnis</th><th>Note</th><th>Zeit</th></tr></thead><tbody>
-            ${hist.map((e) => `<tr><td>${fmtDate(e.at)}</td><td>${e.right}/${e.total} (${e.score}%)</td><td><span class="pill ${e.score >= 50 ? 'ok' : 'bad'}">${grade(e.score).note}</span></td><td>${fmtTime(e.seconds)}</td></tr>`).join('')}
+          <h3>Gemischter Schnelltest</h3>
+          <p class="muted">${EXAM_SIZE} Fragen aus allen ${LF.length} Lernfeldern, ${EXAM_MIN} Minuten – ohne Aufteilung nach Bereichen.</p>
+          <a class="btn primary" href="#/pruefung/start">${icon.flag}Schnelltest starten</a>
+          <h3 class="exam-hist-h">Bisherige Ergebnisse</h3>
+          ${hist.length ? `<table class="tbl"><thead><tr><th>Datum</th><th>Teil</th><th>Ergebnis</th><th>Note</th></tr></thead><tbody>
+            ${hist.map((e) => { const b = bereichById.get(e.bereich); return `<tr><td>${fmtDate(e.at)}</td><td>${b ? esc(b.short) : 'Schnelltest'}</td><td>${e.right}/${e.total} (${e.score}%)</td><td><span class="pill ${e.score >= 50 ? 'ok' : 'bad'}">${grade(e.score).note}</span></td></tr>`; }).join('')}
           </tbody></table>` : '<p class="muted">Noch keine Prüfung absolviert.</p>'}
         </div>
       </div>
@@ -670,30 +759,54 @@
     `, 'pruefung');
   }
 
-  function pickExamQuestions() {
-    // Gleichmäßig über alle Lernfelder verteilen
-    const pools = LF.map((lf) => shuffle(lf.quiz));
+  // Gleichmäßig über mehrere Fragen-Pools verteilen
+  function pickSpread(pools, size) {
+    const ps = pools.filter((p) => p.length).map((p) => shuffle(p));
+    const max = ps.reduce((a, p) => a + p.length, 0);
     const picked = [];
     let round = 0;
-    while (picked.length < Math.min(EXAM_SIZE, allQuestions.length)) {
-      for (const pool of shuffle(pools)) {
-        if (pool[round] && picked.length < EXAM_SIZE) picked.push(pool[round]);
+    while (picked.length < Math.min(size, max)) {
+      for (const pool of shuffle(ps)) {
+        if (pool[round] && picked.length < size) picked.push(pool[round]);
       }
       round++;
     }
     return shuffle(picked);
   }
+  const pickExamQuestions = () => pickSpread(LF.map((lf) => lf.quiz), EXAM_SIZE);
 
   function viewExamRun() {
     const start = () => runQuiz({
-      title: 'Prüfungssimulation',
+      title: 'Prüfungssimulation – Schnelltest',
       questions: pickExamQuestions(),
       mode: 'exam',
       timeLimit: EXAM_MIN * 60,
       back: '#/pruefung',
+      crumbItems: [['#/pruefung', 'Prüfungssimulation'], [null, 'Schnelltest']],
       restart: start,
       onFinish: ({ right, total, score, seconds }) => {
         S.exams.push({ at: Date.now(), right, total, score, seconds });
+        S.exams = S.exams.slice(-50);
+      }
+    });
+    start();
+  }
+
+  function viewExamBereich(id) {
+    const b = bereichById.get(id);
+    if (!b) return notFound();
+    const start = () => runQuiz({
+      title: b.title,
+      questions: pickSpread(b.pools, b.size),
+      mode: 'exam',
+      timeLimit: b.min * 60,
+      back: '#/pruefung',
+      crumbItems: [['#/pruefung', 'Prüfungssimulation'], [null, b.title]],
+      bereich: true,
+      resultNote: () => overallPanel(),
+      restart: start,
+      onFinish: ({ right, total, score, seconds }) => {
+        S.exams.push({ at: Date.now(), bereich: b.id, right, total, score, seconds });
         S.exams = S.exams.slice(-50);
       }
     });
@@ -1817,7 +1930,7 @@
     if (topic.kind === 'gen') return { topic, kind: 'gen', task: ABR_GEN[topic.id](), input: '', checked: false, right: false };
     if (topic.kind === 'ziffern') return { topic, kind: 'multi', q: src.q, opts: src.o.map((nr) => { const k = goaeNr.get(nr); return `<strong>${nrLabel(nr)}</strong> ${esc(k ? k.name : '')}`; }), correct: src.o.map((nr, i) => (src.c.includes(nr) ? i : -1)).filter((i) => i >= 0), e: src.e, order: shuffle(range(src.o.length)), sel: new Set(), checked: false, right: false };
     const correct = [].concat(src.c);
-    return { topic, kind: correct.length > 1 ? 'multi' : 'single', q: src.q, opts: src.o.map(esc), correct, e: src.e, order: shuffle(range(src.o.length)), sel: new Set(), checked: false, right: false };
+    return { topic, qid: `abr-q${ABR.fragen.indexOf(src) + 1}`, kind: correct.length > 1 ? 'multi' : 'single', q: src.q, opts: src.o.map(esc), correct, e: src.e, order: shuffle(range(src.o.length)), sel: new Set(), checked: false, right: false };
   }
   function abrPool(topic, n) {
     if (topic.kind === 'gen') return Array.from({ length: n }, () => abrMakeItem(topic));
@@ -1880,6 +1993,7 @@
     function record(it) {
       const s = abrStat(it.topic.id);
       S.abr[it.topic.id] = { right: s.right + (it.right ? 1 : 0), total: s.total + 1, at: Date.now() };
+      if (it.qid && qById.has(it.qid)) recordAnswer(qById.get(it.qid), it.right);
       save();
     }
     function feedback(it) {
@@ -2105,7 +2219,7 @@
     reviewDays.forEach((d, i) => {
       const last = i === reviewDays.length - 1 && reviewDays.length > 1;
       if (last) { add(d, { key: 'light', type: 'light', title: 'Nur noch leicht wiederholen: fällige Karteikarten, Merke-Kästen überfliegen', sub: 'Früh schlafen gehen – morgen ist Prüfung!', href: '#/karten/faellig', auto: false }); return; }
-      if (i % 3 === 0) add(d, { key: 'exam', type: 'exam', title: 'Prüfungssimulation (45 Minuten)', sub: '30 Fragen aus allen Lernfeldern', href: '#/pruefung', done: S.exams.some((e) => sameDay(e.at, d)), auto: true });
+      if (i % 3 === 0) { const b = BEREICHE[(i / 3) % BEREICHE.length]; add(d, { key: 'exam', type: 'exam', title: `Prüfungssimulation: ${b.title}`, sub: `${b.size} Fragen, ${b.min} Minuten`, href: `#/pruefung/${b.id}`, done: S.exams.some((e) => sameDay(e.at, d)), auto: true }); }
       if (i % 3 === 1) { const f = weakFaelle[Math.floor(i / 3) % Math.max(1, weakFaelle.length)] || FAELLE[i % FAELLE.length]; if (f) add(d, { key: 'fall:' + f.id, type: 'fall', title: `Fallaufgabe: ${f.title}`, sub: `${f.count} Fragen`, href: `#/faelle/${f.id}`, auto: false }); add(d, { key: 'calc', type: 'calc', title: 'Rechentrainer: ein gemischter Durchgang', sub: '10 Aufgaben', href: '#/rechnen/mix', auto: false }); }
       if (i % 3 === 2) { const lf = LF[Math.floor(i / 3) % LF.length]; add(d, { key: 'quiz:' + lf.id, type: 'quiz', title: `Wiederholungsquiz LF ${lf.nr}: ${lf.short}`, sub: 'Schwächen auffrischen', href: `#/quiz/${lf.id}`, done: !!(S.quiz[lf.id]?.at && sameDay(S.quiz[lf.id].at, d)), auto: true }); const p = weakPraxis[Math.floor(i / 3) % Math.max(1, weakPraxis.length)] || PRAXIS[i % Math.max(1, PRAXIS.length)]; if (p) add(d, { key: 'praxis:' + p.id, type: 'praxis', title: `Praktische Prüfung: ${p.title}`, sub: `ca. ${p.minutes} Min. mit Fachgespräch`, href: `#/praxis/${p.id}`, done: !!(S.praxis[p.id]?.at && sameDay(S.praxis[p.id].at, d)), auto: true }); }
       add(d, { key: 'wrong', type: 'wrong', title: 'Fehlerkorb wiederholen', sub: 'falsch beantwortete Fragen', href: '#/fehler', auto: false });
@@ -2309,6 +2423,7 @@
     [/^#\/karten\/([\w-]+)$/, viewCardsSession],
     [/^#\/pruefung$/, viewExamHome],
     [/^#\/pruefung\/start$/, viewExamRun],
+    [/^#\/pruefung\/(ba|bo|wiso)$/, viewExamBereich],
     [/^#\/freitext$/, viewFreiHome],
     [/^#\/abrechnung$/, viewAbrHome],
     [/^#\/abrechnung\/([\w-]+)$/, viewAbrRun],

@@ -568,3 +568,19 @@ span.pcheck { cursor: default; border-style: dashed; }
 .abr-katalog { margin-top: 24px; }
 .abr-katalog summary { cursor: pointer; }
 .abr-katalog .table-wrap { margin-top: 12px; }
+
+/* Prüfungsbereiche */
+.exam-bereiche { margin-bottom: 18px; }
+.exam-overall { margin: 0 0 18px; border-left: 4px solid var(--border); }
+.exam-overall.ok { border-left-color: var(--ok); }
+.exam-overall.bad { border-left-color: var(--bad); }
+.exam-overall h3 { margin-top: 0; }
+.exam-overall-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.exam-overall-row > div { flex: 1; min-width: 220px; }
+.exam-verdict { display: flex; align-items: center; gap: 6px; font-weight: 600; margin: 0 0 8px; }
+.exam-overall.ok .exam-verdict svg { color: var(--ok); }
+.exam-overall.bad .exam-verdict svg { color: var(--bad); }
+.exam-overall-list { list-style: none; padding: 0; margin: 0 0 8px; }
+.exam-overall-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.exam-hist-h { margin-top: 20px; }
+.result + .exam-overall { margin-top: 18px; }
