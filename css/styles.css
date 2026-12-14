@@ -824,3 +824,21 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
   .duel-vs { grid-template-columns: 1fr; }
   .duel-x { justify-self: center; }
 }
+
+/* Fachwörter per Antippen */
+.gl-term { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--primary) 70%, transparent); text-decoration-thickness: 2px; text-underline-offset: 3px; border-radius: 3px; }
+.gl-term:hover, .gl-term[aria-expanded="true"] { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.gl-term:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.gl-pop { position: absolute; z-index: 60; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.28); padding: 12px 14px; display: grid; gap: 8px; font-size: .95rem; }
+.gl-pop p { margin: 0; }
+.gl-pop-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.gl-x { border: 0; background: none; color: var(--muted); cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; }
+.gl-x:hover { background: var(--surface-2); color: var(--text); }
+.gl-x svg { width: 16px; height: 16px; }
+.gl-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gl-part { display: grid; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); border-top: 3px solid var(--primary); }
+.gl-part.pre { border-top-color: #7c3aed; }
+.gl-part.suf { border-top-color: #d97706; }
+.gl-part small { color: var(--muted); font-size: .8rem; }
+.gl-plus { color: var(--muted); font-weight: 700; }
+.term-toggle { display: flex; margin-top: 8px; font-size: .82rem; padding: 6px 10px; }

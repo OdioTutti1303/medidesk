@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [] });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -346,6 +346,9 @@
     const adv = $('[data-advance]');
     if (adv) adv.addEventListener('click', () => { S.read[l.key] = true; save(); });
     labelLinks();
+    markTerms($('.prose', view));
+    $('.lesson header').insertAdjacentHTML('beforeend', termToggleHtml());
+    $('#term-toggle').addEventListener('click', () => { S.termTap = S.termTap === false; save(); viewLesson(lfId, lessonId); $('#term-toggle').focus(); });
     if (l.check.length) kurzQuiz(l, $('#kurz'), showRead, next ? `#/lf/${lf.id}/${next.id}` : `#/quiz/${lf.id}`, next ? 'Nächste Lektion' : `Quiz zu LF ${lf.nr}`);
     window.scrollTo(0, 0);
   }
@@ -2907,6 +2910,185 @@
       const name = readName();
       playDuel(d.qs, (res) => ({ v: 1, q: d.q, a: d.a, b: { n: name, ...res } }), d.a);
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fachwörter per Antippen: Glossarbegriffe und zusammengesetzte Fachwörter
+  // in Lektionen markieren; Antippen zeigt Erklärung bzw. Wortbausteine.
+  // ---------------------------------------------------------------------------
+  // Wortbausteine: [Baustein, Bedeutung]. Vorsilben (pre), Wortstämme (root), Nachsilben (suf)
+  const MORPH = {
+    pre: [['a', 'ohne, nicht'], ['an', 'ohne, nicht'], ['brady', 'langsam'], ['tachy', 'schnell'], ['dys', 'gestört'], ['hyper', 'über, zu viel'],
+      ['hypo', 'unter, zu wenig'], ['endo', 'innen'], ['peri', 'um … herum'], ['intra', 'innerhalb'], ['sub', 'unter'], ['poly', 'viel'],
+      ['oligo', 'wenig'], ['olig', 'wenig'], ['para', 'neben'], ['epi', 'auf, über'], ['extra', 'außerhalb'], ['inter', 'zwischen']],
+    root: [['kardi', 'Herz'], ['kard', 'Herz'], ['hepat', 'Leber'], ['nephr', 'Niere'], ['gastr', 'Magen'], ['enter', 'Darm'], ['kol', 'Dickdarm'],
+      ['pneum', 'Lunge'], ['pulmon', 'Lunge'], ['dermat', 'Haut'], ['derm', 'Haut'], ['oste', 'Knochen'], ['arthr', 'Gelenk'], ['myo', 'Muskel'],
+      ['neur', 'Nerv'], ['enzephal', 'Gehirn'], ['zyt', 'Zelle'], ['hämat', 'Blut'], ['häm', 'Blut'], ['glyk', 'Zucker'],
+      ['leuk', 'weiß'], ['erythr', 'rot'], ['thromb', 'Blutgerinnsel, Blutplättchen'], ['angi', 'Gefäß'], ['phleb', 'Vene'], ['arteri', 'Arterie'],
+      ['zyst', 'Blase'], ['chol', 'Galle'], ['rhin', 'Nase'], ['ophthalm', 'Auge'], ['laryng', 'Kehlkopf'], ['pharyng', 'Rachen'],
+      ['appendiz', 'Wurmfortsatz'], ['append', 'Wurmfortsatz'], ['tonsill', 'Mandeln'], ['mamm', 'Brust'], ['hyster', 'Gebärmutter'], ['spondyl', 'Wirbel'],
+      ['elektr', 'elektrisch'], ['sono', 'Schall'], ['radi', 'Strahlen'], ['bronch', 'Bronchien'], ['tox', 'Gift'], ['onk', 'Geschwulst'],
+      ['lymph', 'Lymphe'], ['ur', 'Harn'], ['spir', 'Atmung'], ['thyre', 'Schilddrüse'], ['pankreat', 'Bauchspeicheldrüse'], ['ven', 'Vene']],
+    suf: [['itis', 'Entzündung'], ['ose', 'nicht entzündliche Erkrankung, Zustand'], ['om', 'Geschwulst, Schwellung'], ['ektomie', 'operative Entfernung'],
+      ['tomie', 'Schnitt'], ['stomie', 'künstliche Öffnung'], ['skopie', 'Spiegelung'], ['skop', 'Gerät zum Betrachten'], ['graphie', 'Aufzeichnung, Darstellung'],
+      ['gramm', 'Aufzeichnung (das Bild)'], ['grafie', 'Aufzeichnung, Darstellung'], ['metrie', 'Messung'], ['meter', 'Messgerät'], ['algie', 'Schmerz'], ['ämie', 'im Blut'], ['urie', 'im Harn'], ['penie', 'Mangel'],
+      ['zyt', 'Zelle'], ['zyten', 'Zellen'], ['plastik', 'plastische Wiederherstellung'], ['logie', 'Lehre, Fachgebiet'], ['loge', 'Fachärztin/Facharzt'],
+      ['login', 'Fachärztin'], ['pathie', 'Erkrankung'], ['kardie', 'Herzschlag'], ['pnoe', 'Atmung'], ['phagie', 'Schlucken'], ['tonie', 'Spannung, Druck'],
+      ['sklerose', 'Verhärtung'], ['megalie', 'Vergrößerung'], ['rrhoe', 'Fluss'], ['lyse', 'Auflösung'], ['genese', 'Entstehung'], ['al', 'betreffend'],
+      ['ale', 'betreffend'], ['alen', 'betreffend'], ['ales', 'betreffend'], ['ischen', 'betreffend'], ['ische', 'betreffend'], ['isch', 'betreffend'], ['ität', 'Eigenschaft'],
+      ['ie', '(Zustand)']]
+  };
+  // Wörter, die zufällig zerlegbar wären, aber anders gebildet sind
+  const MORPH_SKIP = new Set(['anatomie', 'diagnose', 'prognose', 'glukose', 'laktose', 'narkose', 'dosis', 'symptom', 'syndrom', 'hormone', 'hormon',
+    'arterie', 'arterien', 'vene', 'venen', 'urin', 'kolon', 'zyste', 'zysten', 'gramm', 'ursache', 'urlaub', 'ural', 'normal', 'total', 'radial', 'neural',
+    'oral', 'manual', 'material', 'personal', 'potenzial', 'spezial', 'zentral', 'kapital', 'signal', 'hospital', 'skala', 'tonie', 'aktuell', 'antibiotika', 'parameter', 'elektrisch', 'elektrische', 'elektrischen', 'elektrischer', 'elektrisches']);
+
+  function decodeWord(word) {
+    const w = word.toLowerCase();
+    if (w.length < 6 || MORPH_SKIP.has(w)) return null;
+    // Zerlegung: Vorsilben* Stamm/Stämme (+ Fugenvokal) Nachsilbe; mindestens ein Stamm oder eine Nachsilbe, mindestens 2 Teile
+    const found = [];
+    const go = (pos, parts, stage, link) => {
+      if (found.length > 20) return;
+      if (pos === w.length) {
+        const meaningful = parts.filter((p) => p.d !== '(Zustand)');
+        if (!link && meaningful.length >= 2 && parts.some((p) => p.k !== 'pre') && parts[parts.length - 1].k !== 'pre') found.push(parts.slice());
+        return;
+      }
+      const rest = w.slice(pos);
+      const tryList = (kind) => MORPH[kind].filter(([m]) => rest.startsWith(m));
+      // höchstens eine Vorsilbe
+      if (stage === 0 && !parts.length) tryList('pre').forEach(([m, d]) => go(pos + m.length, parts.concat({ m: m + '-', d, k: 'pre' }), 1, false));
+      if (stage <= 1) {
+        tryList('root').forEach(([m, d]) => {
+          const p2 = parts.concat({ m, d, k: 'root' });
+          go(pos + m.length, p2, 1, false);
+          // Fugenvokal nach einem Stamm (Leuk-o-zyt, Chol-e-zyst)
+          const v2 = w[pos + m.length];
+          if (v2 && 'oiea'.includes(v2)) go(pos + m.length + 1, p2, 1, true);
+        });
+      }
+      if (parts.length) {
+        tryList('suf').forEach(([m, d]) => {
+          const s = { m: '-' + m, d, k: 'suf' };
+          if (pos + m.length === w.length) go(w.length, parts.concat(s), 2, false);
+          // Beugungsendung nach der Nachsilbe (Leukozyten)
+          ['n', 'en', 's', 'e'].forEach((end) => { if (rest === m + end) go(w.length, parts.concat(s), 2, false); });
+        });
+      }
+    };
+    go(0, [], 0, false);
+    if (!found.length) return null;
+    // bevorzugt: endet mit echter Nachsilbe, die möglichst lang ist
+    const score = (ps) => { const l = ps[ps.length - 1]; return (l.k === 'suf' && l.d !== '(Zustand)' ? 100 : 0) + l.m.length - ps.length; };
+    const p = found.sort((x, y) => score(y) - score(x))[0];
+    return p.filter((x) => x.d !== '(Zustand)');
+  }
+
+  // Glossar: Begriffe ohne Vor-/Nachsilben, Varianten getrennt
+  const TERM_GLOSS = (() => {
+    const map = new Map();
+    glossary.forEach((g) => {
+      if (/^-|-$|-\//.test(g.term)) return;
+      g.term.split(/\s*[\/,]\s*/).forEach((v) => {
+        const t = v.trim();
+        if (t.length >= 4 && !/\s/.test(t)) map.set(t.toLowerCase(), g);
+      });
+    });
+    return map;
+  })();
+
+  function termInfo(word) {
+    const lw = word.toLowerCase();
+    const g = TERM_GLOSS.get(lw) || TERM_GLOSS.get(lw.replace(/(en|n|e|s)$/, ''));
+    if (g) return { kind: 'gloss', g };
+    const parts = decodeWord(word);
+    if (parts) return { kind: 'morph', parts };
+    return null;
+  }
+
+  let termPop = null;
+  function closeTermPop() {
+    if (!termPop) return;
+    const btn = termPop._btn;
+    termPop.remove(); termPop = null;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  function openTermPop(btn) {
+    const same = termPop && termPop._btn === btn;
+    closeTermPop();
+    if (same) return;
+    const info = termInfo(btn.dataset.term);
+    if (!info) return;
+    const word = btn.dataset.term;
+    const body = info.kind === 'gloss'
+      ? `<p>${esc(info.g.def)}</p><a class="small" href="#/glossar">Im Glossar ansehen</a>`
+      : `<p class="gl-parts">${info.parts.map((p) => `<span class="gl-part ${p.k}"><strong>${esc(p.m)}</strong><small>${esc(p.d)}</small></span>`).join('<span class="gl-plus" aria-hidden="true">+</span>')}</p>
+         <p class="muted small">Aus den Wortbausteinen zusammengesetzt – die genaue Bedeutung steht in der Lektion.</p>`;
+    const pop = document.createElement('div');
+    pop.className = 'gl-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', `Erklärung: ${word}`);
+    pop.innerHTML = `<div class="gl-pop-head"><span><strong>${esc(word)}</strong>${info.kind === 'gloss' && info.g.term.toLowerCase() !== word.toLowerCase() ? ` <small class="muted">· Glossar: ${esc(info.g.term)}</small>` : ''}</span><button type="button" class="gl-x" aria-label="Schließen">${icon.x}</button></div>${body}`;
+    document.body.append(pop);
+    pop._btn = btn;
+    termPop = pop;
+    btn.setAttribute('aria-expanded', 'true');
+    const r = btn.getBoundingClientRect();
+    const pw = Math.min(340, window.innerWidth - 20);
+    pop.style.width = pw + 'px';
+    const left = Math.max(10, Math.min(window.scrollX + r.left + r.width / 2 - pw / 2, window.scrollX + window.innerWidth - pw - 10));
+    pop.style.left = left + 'px';
+    const below = r.bottom + 8 + pop.offsetHeight < window.innerHeight;
+    pop.style.top = (below ? window.scrollY + r.bottom + 8 : window.scrollY + r.top - pop.offsetHeight - 8) + 'px';
+    pop.querySelector('.gl-x').addEventListener('click', () => { closeTermPop(); btn.focus(); });
+    pop.querySelector('.gl-x').focus({ preventScroll: true });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.gl-term');
+    if (b) { e.preventDefault(); openTermPop(b); return; }
+    if (termPop && !termPop.contains(e.target)) closeTermPop();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && termPop) { const b = termPop._btn; closeTermPop(); b && b.focus(); } });
+  window.addEventListener('hashchange', closeTermPop);
+
+  function markTerms(root) {
+    if (S.termTap === false || !root) return 0;
+    const seen = new Set();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest('figure, a, button, h1, h2, h3, code, .gl-term, .kurz') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    let count = 0;
+    const re = /[A-Za-zÄÖÜäöüß]{4,}/g;
+    nodes.forEach((n) => {
+      const txt = n.nodeValue;
+      let m; let last = 0; const frag = document.createDocumentFragment(); let changed = false;
+      re.lastIndex = 0;
+      while ((m = re.exec(txt))) {
+        const word = m[0];
+        const info = termInfo(word);
+        if (!info) continue;
+        // jede Erklärung nur einmal pro Lektion markieren (akut/akute/akuten)
+        const key = info.kind === 'gloss' ? 'g:' + info.g.term : word.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        frag.append(txt.slice(last, m.index));
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'gl-term'; b.dataset.term = word; b.textContent = word;
+        b.setAttribute('aria-expanded', 'false');
+        b.setAttribute('aria-haspopup', 'dialog');
+        frag.append(b);
+        last = m.index + word.length; changed = true; count++;
+      }
+      if (changed) { frag.append(txt.slice(last)); n.replaceWith(frag); }
+    });
+    return count;
+  }
+
+  function termToggleHtml() {
+    return `<button class="btn ghost term-toggle" id="term-toggle" type="button" aria-pressed="${S.termTap !== false}">${S.termTap !== false ? 'Fachwörter-Hilfe: an' : 'Fachwörter-Hilfe: aus'}</button>`;
   }
 
   // ---------------------------------------------------------------------------
