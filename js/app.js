@@ -45,10 +45,11 @@
       l.minutes = Math.max(2, Math.round(l.text.split(' ').length / 180));
     });
     if (window.MFA_EXTRA && window.MFA_EXTRA[lf.id]) lf.quiz = lf.quiz.concat(window.MFA_EXTRA[lf.id]);
+    if (window.MFA_TYPEN && window.MFA_TYPEN[lf.id]) lf.quiz = lf.quiz.concat(window.MFA_TYPEN[lf.id]);
     lf.quiz.forEach((q, i) => {
-      q.id = `${lf.id}-q${i + 1}`;
+      q.id = q.k ? `${lf.id}-${q.k}` : `${lf.id}-q${i + 1}`;
       q.lf = lf;
-      q.correct = [].concat(q.correct);
+      if (!q.type) q.correct = [].concat(q.correct);
     });
     lf.cards = lf.cards.map((c, i) => ({ id: `${lf.id}-c${i + 1}`, front: c.q, back: c.a, lf }));
   });
@@ -74,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -232,6 +233,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/merken"><span class="qi" style="--c:#0e7490">${icon.cards}</span><span><strong>Merk-Trainer</strong><small>Normwerte und Fachbegriffe in kurzen Runden</small></span></a>
         <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
         <a class="quick-card" href="#/glossar"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Fachsprache</strong><small>${glossary.length} medizinische Begriffe</small></span></a>
       </section>
@@ -423,24 +425,101 @@
   // ---------------------------------------------------------------------------
   // Quiz-Engine (Übungsmodus mit Sofort-Feedback, Prüfungsmodus mit Timer)
   // ---------------------------------------------------------------------------
+  // Aufgabentypen: Auswahl (Standard), Reihenfolge ('order': items in richtiger Reihenfolge)
+  // und Zuordnung ('match': pairs [links, rechts], optional extra = zusätzliche falsche Antworten)
+  function initQuizItem(q) {
+    if (q.type === 'order') {
+      let seq = shuffle(range(q.items.length));
+      if (seq.every((v, i) => v === i)) seq = seq.reverse();
+      return { q, seq, touched: false, sel: new Set(), checked: false };
+    }
+    if (q.type === 'match') {
+      const rights = [...new Set(q.pairs.map((p) => p[1]).concat(q.extra || []))];
+      return { q, rights, ropts: shuffle(range(rights.length)), pick: q.pairs.map(() => null), sel: new Set(), checked: false };
+    }
+    return { q, order: shuffle(range(q.options.length)), sel: new Set(), checked: false };
+  }
+  function quizItemRight(it) {
+    const q = it.q;
+    if (q.type === 'order') return it.seq.every((v, i) => v === i);
+    if (q.type === 'match') return q.pairs.every((p, i) => it.pick[i] !== null && it.rights[it.pick[i]] === p[1]);
+    return it.sel.size === q.correct.length && q.correct.every((c) => it.sel.has(c));
+  }
+  function quizItemAnswered(it) {
+    if (it.q.type === 'order') return it.touched;
+    if (it.q.type === 'match') return it.pick.every((p) => p !== null);
+    return it.sel.size > 0;
+  }
+  function quizTypeBody(it, fb) {
+    const q = it.q;
+    if (q.type === 'order') {
+      return `<p class="hint">Bringe die Einträge mit den Pfeilen in die richtige Reihenfolge.</p>
+        <ol class="order-list">
+          ${it.seq.map((v, pos) => {
+            const ok = v === pos;
+            return `<li class="order-item ${fb ? (ok ? 'correct' : 'wrong') : ''}">
+              <span class="key">${pos + 1}</span>
+              <span class="order-text">${esc(q.items[v])}${fb && !ok ? `<small class="order-sol">gehört an Stelle ${v + 1}</small>` : ''}</span>
+              ${fb ? (ok ? icon.check : icon.x) : `<span class="order-btns">
+                <button type="button" class="order-btn" data-mv="${pos}" data-dir="-1" aria-label="${esc(q.items[v])} nach oben" ${pos === 0 ? 'disabled' : ''}>▲</button>
+                <button type="button" class="order-btn" data-mv="${pos}" data-dir="1" aria-label="${esc(q.items[v])} nach unten" ${pos === it.seq.length - 1 ? 'disabled' : ''}>▼</button>
+              </span>`}
+            </li>`;
+          }).join('')}
+        </ol>`;
+    }
+    return `<p class="hint">Ordne jedem Eintrag die passende Antwort zu.${(q.extra || []).length ? ' Nicht jede Antwort wird gebraucht.' : ''}</p>
+      <div class="match-list">
+        ${q.pairs.map((p, i) => {
+          const ok = it.pick[i] !== null && it.rights[it.pick[i]] === p[1];
+          return `<div class="match-row ${fb ? (ok ? 'correct' : 'wrong') : ''}">
+            <span class="match-l">${esc(p[0])}</span>
+            <span class="match-r">
+              <select data-mi="${i}" aria-label="Zuordnung für ${esc(p[0])}" ${fb ? 'disabled' : ''}>
+                <option value="">– bitte wählen –</option>
+                ${it.ropts.map((ri) => `<option value="${ri}" ${it.pick[i] === ri ? 'selected' : ''}>${esc(it.rights[ri])}</option>`).join('')}
+              </select>
+              ${fb && !ok ? `<small class="order-sol">richtig: ${esc(p[1])}</small>` : ''}
+            </span>
+            ${fb ? (ok ? icon.check : icon.x) : ''}
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+  function quizTypeReview(it) {
+    const q = it.q;
+    if (q.type === 'order') {
+      const ok = quizItemRight(it);
+      return `<ol>${q.items.map((t) => `<li class="is-correct">${esc(t)}</li>`).join('')}</ol>
+        ${ok ? '' : `<p class="small muted">Deine Reihenfolge: ${it.seq.map((v) => esc(q.items[v])).join(' → ')}</p>`}`;
+    }
+    return `<ul>${q.pairs.map((p, i) => {
+      const ok = it.pick[i] !== null && it.rights[it.pick[i]] === p[1];
+      return `<li class="${ok ? 'is-correct' : 'is-picked'}">${esc(p[0])} → <strong>${esc(p[1])}</strong>${ok ? ' <em>✓</em>' : ` <em>– deine Wahl: ${it.pick[i] === null ? 'keine' : esc(it.rights[it.pick[i]])}</em>`}</li>`;
+    }).join('')}</ul>`;
+  }
+
   function runQuiz(opts) {
     const { title, questions, mode = 'practice', back, onFinish, timeLimit, crumbItems } = opts;
     if (cleanup) { cleanup(); cleanup = null; }
-    const items = questions.map((q) => ({ q, order: shuffle(range(q.options.length)), sel: new Set(), checked: false }));
+    const items = questions.map(initQuizItem);
     let idx = 0;
     let finished = false;
     let timer = null;
     let remaining = timeLimit || 0;
     const startedAt = Date.now();
 
-    const isMulti = (q) => q.correct.length > 1;
-    const isRight = (it) => it.sel.size === it.q.correct.length && it.q.correct.every((c) => it.sel.has(c));
+    const isMulti = (q) => !q.type && q.correct.length > 1;
+    const isRight = quizItemRight;
+    const hasAnswer = quizItemAnswered;
+    const canCheck = (it) => it.q.type === 'order' || hasAnswer(it);
+    const record = (it) => { if (opts.record !== false) recordAnswer(it.q, isRight(it)); };
 
     function draw() {
       const it = items[idx];
       const q = it.q;
       const multi = isMulti(q);
-      const answered = items.filter((x) => (mode === 'exam' ? x.sel.size > 0 : x.checked)).length;
+      const answered = items.filter((x) => (mode === 'exam' ? hasAnswer(x) : x.checked)).length;
       const showFeedback = mode === 'practice' && it.checked;
       const letters = 'ABCDEFG';
       render(`
@@ -456,7 +535,7 @@
           ${progressBar(pct(answered, items.length))}
           <div class="question">
             <h2>${esc(q.q)}</h2>
-            ${multi ? '<p class="hint">Mehrere Antworten sind richtig.</p>' : ''}
+            ${q.type ? quizTypeBody(it, showFeedback) : `${multi ? '<p class="hint">Mehrere Antworten sind richtig.</p>' : ''}
             <div class="options" role="${multi ? 'group' : 'radiogroup'}">
               ${it.order.map((oi, pos) => {
                 const selected = it.sel.has(oi);
@@ -470,7 +549,7 @@
                   ${showFeedback && q.correct.includes(oi) ? icon.check : ''}${showFeedback && selected && !q.correct.includes(oi) ? icon.x : ''}
                 </button>`;
               }).join('')}
-            </div>
+            </div>`}
             ${showFeedback ? `
               <div class="feedback ${isRight(it) ? 'ok' : 'bad'}">
                 <strong>${isRight(it) ? 'Richtig!' : 'Leider falsch.'}</strong>
@@ -482,21 +561,39 @@
             ${mode === 'practice'
               ? (it.checked
                 ? `<button class="btn primary" id="next" type="button">${idx < items.length - 1 ? 'Nächste Frage' : 'Auswertung'}${icon.arrowR}</button>`
-                : `<button class="btn primary" id="check" type="button" ${it.sel.size ? '' : 'disabled'}>Antwort prüfen</button>`)
+                : `<button class="btn primary" id="check" type="button" ${canCheck(it) ? '' : 'disabled'}>Antwort prüfen</button>`)
               : (idx < items.length - 1
                 ? `<button class="btn primary" id="next" type="button">Weiter${icon.arrowR}</button>`
                 : `<button class="btn primary" id="submit" type="button">Prüfung abgeben</button>`)}
           </div>
           ${mode === 'exam' ? `
             <div class="q-grid" aria-label="Fragenübersicht">
-              ${items.map((x, i) => `<button type="button" class="${i === idx ? 'cur' : ''} ${x.sel.size ? 'ans' : ''}" data-jump="${i}">${i + 1}</button>`).join('')}
+              ${items.map((x, i) => `<button type="button" class="${i === idx ? 'cur' : ''} ${hasAnswer(x) ? 'ans' : ''}" data-jump="${i}">${i + 1}</button>`).join('')}
             </div>
             <p class="muted small center"><button class="linkish" id="submit2" type="button">Prüfung vorzeitig abgeben</button></p>` : ''}
-          <p class="muted small center kbd-hint">Tastatur: A–D wählen · Enter ${mode === 'practice' ? 'prüfen/weiter' : 'weiter'}</p>
+          <p class="muted small center kbd-hint">${q.type ? 'Tastatur: Tab zum Wechseln, Enter' : 'Tastatur: A–D wählen · Enter'} ${mode === 'practice' ? 'prüfen/weiter' : 'weiter'}</p>
         </div>
       `, mode === 'exam' ? 'pruefung' : (opts.navKey || 'lf'));
 
       $$('.option', view).forEach((b) => b.addEventListener('click', () => select(Number(b.dataset.oi))));
+      $$('[data-mv]', view).forEach((b) => b.addEventListener('click', () => {
+        const it = items[idx];
+        const pos = Number(b.dataset.mv);
+        const to = pos + Number(b.dataset.dir);
+        if (to < 0 || to >= it.seq.length || (mode === 'practice' && it.checked)) return;
+        [it.seq[pos], it.seq[to]] = [it.seq[to], it.seq[pos]];
+        it.touched = true;
+        draw();
+        const again = $(`[data-mv="${to}"][data-dir="${b.dataset.dir}"]`) || $(`[data-mv="${to}"]`);
+        again?.focus();
+      }));
+      $$('select[data-mi]', view).forEach((sel) => sel.addEventListener('change', () => {
+        const it = items[idx];
+        const i = Number(sel.dataset.mi);
+        it.pick[i] = sel.value === '' ? null : Number(sel.value);
+        draw();
+        $(`select[data-mi="${i}"]`)?.focus();
+      }));
       $('#check')?.addEventListener('click', check);
       $('#next')?.addEventListener('click', next);
       $('#prev')?.addEventListener('click', () => { idx--; draw(); });
@@ -514,9 +611,9 @@
     }
     function check() {
       const it = items[idx];
-      if (!it.sel.size) return;
+      if (!canCheck(it)) return;
       it.checked = true;
-      recordAnswer(it.q, isRight(it));
+      record(it);
       save();
       draw();
     }
@@ -525,7 +622,7 @@
       else finish();
     }
     function confirmSubmit() {
-      const open = items.filter((x) => !x.sel.size).length;
+      const open = items.filter((x) => !hasAnswer(x)).length;
       if (open && !confirm(`Noch ${open} Frage(n) unbeantwortet. Trotzdem abgeben?`)) return;
       finish();
     }
@@ -533,7 +630,7 @@
       if (finished) return;
       finished = true;
       if (timer) clearInterval(timer);
-      if (mode === 'exam') items.forEach((it) => recordAnswer(it.q, isRight(it)));
+      if (mode === 'exam') items.forEach(record);
       const right = items.filter(isRight).length;
       const score = pct(right, items.length);
       touchStreak();
@@ -567,7 +664,7 @@
             const ok = isRight(it);
             return `<details class="review-item ${ok ? 'ok' : 'bad'}" ${ok ? '' : 'open'}>
               <summary><span class="mark">${ok ? icon.check : icon.x}</span><span>${i + 1}. ${esc(it.q.q)}</span></summary>
-              <ul>${it.q.options.map((o, oi) => `<li class="${it.q.correct.includes(oi) ? 'is-correct' : ''} ${it.sel.has(oi) ? 'is-picked' : ''}">${esc(o)}${it.q.correct.includes(oi) ? ' <em>✓ richtig</em>' : ''}${it.sel.has(oi) && !it.q.correct.includes(oi) ? ' <em>– deine Wahl</em>' : ''}</li>`).join('')}</ul>
+              ${it.q.type ? quizTypeReview(it) : `<ul>${it.q.options.map((o, oi) => `<li class="${it.q.correct.includes(oi) ? 'is-correct' : ''} ${it.sel.has(oi) ? 'is-picked' : ''}">${esc(o)}${it.q.correct.includes(oi) ? ' <em>✓ richtig</em>' : ''}${it.sel.has(oi) && !it.q.correct.includes(oi) ? ' <em>– deine Wahl</em>' : ''}</li>`).join('')}</ul>`}
               <p class="expl">${esc(it.q.explanation || '')}</p>
             </details>`;
           }).join('')}
@@ -585,7 +682,8 @@
       const pos = 'ABCDEFG'.indexOf(k);
       const num = '1234567'.indexOf(e.key);
       const p = pos >= 0 ? pos : num;
-      if (p >= 0 && p < it.order.length) { e.preventDefault(); select(it.order[p]); return; }
+      if (!it.q.type && p >= 0 && p < it.order.length) { e.preventDefault(); select(it.order[p]); return; }
+      if (e.key === 'Enter' && e.target.closest && e.target.closest('button')) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         if (mode === 'practice') { it.checked ? next() : check(); }
@@ -615,6 +713,8 @@
   function recordAnswer(q, right) {
     if (right) delete S.wrong[q.id];
     else S.wrong[q.id] = (S.wrong[q.id] || 0) + 1;
+    const st = S.stats[q.id] || [0, 0, 0];
+    S.stats[q.id] = [st[0] + (right ? 1 : 0), st[1] + 1, Date.now()];
   }
 
   function grade(score) {
@@ -827,6 +927,7 @@
     render(`
       <h1>Fehlerkorb</h1>
       <p class="lead">Hier sammeln sich alle Fragen, die du falsch beantwortet hast. Beantwortest du sie richtig, verschwinden sie aus dem Korb.</p>
+      ${topicTeaser()}
       ${qs.length ? `
         <a class="btn primary" href="#/fehler/start">${icon.quiz}${qs.length} Frage${qs.length === 1 ? '' : 'n'} wiederholen</a>
         <ul class="wrong-list">
@@ -973,7 +1074,7 @@
     const cats = [...new Set(glossary.map((g) => g.cat))];
     render(`
       <h1>Medizinische Fachsprache</h1>
-      <p class="lead">Vorsilben, Nachsilben, Lage- und Richtungsbezeichnungen, Organe und wichtige Begriffe. Alle Einträge gibt es auch als <a href="#/karten/glossar">Karteikarten</a>.</p>
+      <p class="lead">Vorsilben, Nachsilben, Lage- und Richtungsbezeichnungen, Organe und wichtige Begriffe. Alle Einträge gibt es auch als <a href="#/karten/glossar">Karteikarten</a> und im <a href="#/merken">Merk-Trainer</a> als Quiz.</p>
       <div class="filter-row">
         <input type="search" id="gl-filter" placeholder="Begriff filtern …" aria-label="Fachbegriffe filtern">
         <div class="chips">${['Alle', ...cats].map((c, i) => `<button type="button" class="chip ${i === 0 ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -1026,6 +1127,178 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Merk-Trainer: Normwerte und Fachbegriffe
+  // ---------------------------------------------------------------------------
+  const NORM = (window.MFA_NORMWERTE || []).map((x, i) => ({ ...x, id: `norm-${i + 1}`, correct: [0] }));
+  const MERK_ROUND = 15;
+  const stripParen = (s) => s.replace(/\s*\([^)]*\)/g, '').trim();
+
+  function glossQuestions(cat) {
+    const pool = glossary.filter((g) => !cat || g.cat === cat);
+    return shuffle(pool).slice(0, MERK_ROUND).map((g, i) => {
+      const same = shuffle(glossary.filter((x) => x !== g && x.cat === g.cat));
+      const dist = (same.length >= 3 ? same : same.concat(shuffle(glossary.filter((x) => x.cat !== g.cat)))).slice(0, 3);
+      const reverse = i % 3 === 2; // jede dritte Frage andersherum: Bedeutung → Begriff
+      return reverse
+        ? { id: `gl-${i}`, q: `Welcher Fachbegriff bedeutet: „${stripParen(g.def)}“?`, options: [g.term, ...dist.map((d) => d.term)], correct: [0], explanation: `${g.term}: ${g.def}` }
+        : { id: `gl-${i}`, q: `Was bedeutet „${g.term}“?`, options: [g.def, ...dist.map((d) => d.def)], correct: [0], explanation: `${g.term}: ${g.def}` };
+    });
+  }
+
+  function viewMerk() {
+    const ncats = [...new Set(NORM.map((x) => x.cat))];
+    const gcats = [...new Set(glossary.map((g) => g.cat))];
+    const best = (k) => (S.merk[k] && S.merk[k].best != null ? `<p class="muted small">Bestes Ergebnis: ${S.merk[k].best} % · zuletzt ${S.merk[k].last} %</p>` : '');
+    render(`
+      <h1>Merk-Trainer</h1>
+      <p class="lead">Kurze Runden für das, was man einfach wissen muss: Normwerte und medizinische Fachbegriffe. Jede Runde hat bis zu ${MERK_ROUND} Fragen.</p>
+      <div class="merk-grid">
+        <section class="panel merk-card">
+          <h2>Normwerte</h2>
+          <p class="muted">${NORM.length} Werte für Erwachsene: ${ncats.map(esc).join(', ')}.</p>
+          <a class="btn primary" href="#/merken/normwerte">${icon.quiz}Gemischte Runde</a>
+          <p class="small merk-sub">Oder nur ein Bereich:</p>
+          <div class="chips">${ncats.map((c) => `<a class="chip" href="#/merken/normwerte/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div>
+          ${best('norm')}
+          <p class="muted small">Referenzbereiche unterscheiden sich je nach Labor leicht. Gelernt werden die gängigen Lehrbuchwerte.</p>
+        </section>
+        <section class="panel merk-card">
+          <h2>Fachbegriffe</h2>
+          <p class="muted">${glossary.length} Begriffe aus der <a href="#/glossar">Fachsprache</a> – mal Begriff → Bedeutung, mal andersherum.</p>
+          <a class="btn primary" href="#/merken/begriffe">${icon.quiz}Gemischte Runde</a>
+          <p class="small merk-sub">Oder nur eine Gruppe:</p>
+          <div class="chips">${gcats.map((c) => `<a class="chip" href="#/merken/begriffe/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div>
+          ${best('begriffe')}
+        </section>
+      </div>
+    `, 'merken');
+  }
+
+  function viewMerkRun(kind, rawCat) {
+    let cat = null;
+    try { cat = rawCat ? decodeURIComponent(rawCat) : null; } catch (e) { return notFound(); }
+    const isNorm = kind === 'normwerte';
+    if (cat && !(isNorm ? NORM.some((x) => x.cat === cat) : glossary.some((g) => g.cat === cat))) return notFound();
+    const key = isNorm ? 'norm' : 'begriffe';
+    const label = isNorm ? 'Normwerte' : 'Fachbegriffe';
+    const start = () => runQuiz({
+      title: `Merk-Trainer: ${label}${cat ? ` – ${cat}` : ''}`,
+      questions: isNorm ? shuffle(NORM.filter((x) => !cat || x.cat === cat)).slice(0, MERK_ROUND) : glossQuestions(cat),
+      back: '#/merken',
+      crumbItems: [['#/merken', 'Merk-Trainer'], [null, cat ? `${label}: ${cat}` : label]],
+      record: false,
+      navKey: 'merken',
+      restart: start,
+      onFinish: ({ score }) => {
+        const prev = S.merk[key] || { best: 0, rounds: 0 };
+        S.merk[key] = { best: Math.max(prev.best, score), last: score, rounds: (prev.rounds || 0) + 1, at: Date.now() };
+      }
+    });
+    start();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stärken und Schwächen nach Themen
+  // Jede Frage wird über Stichwörter einem oder mehreren Themen zugeordnet;
+  // ausgewertet werden alle Antworten (S.stats) und der Fehlerkorb.
+  // ---------------------------------------------------------------------------
+  const TOPICS = [
+    { id: 'hygiene', name: 'Hygiene und Infektionsschutz', re: /desinfek|sterili|hygien|keim|erreger|mrsa|noro|aufbereit|infektionskette|schutzausrüst|kontaminat|abwurfbehälter|nadelstich|ifsg|meldepflicht|übertragungsweg|steril|aerogen|ansteckend|mehrdosis/ },
+    { id: 'impfen', name: 'Impfungen', re: /impf|stiko|tetanus|immunisier/ },
+    { id: 'labor', name: 'Labor und Blutentnahme', re: /röhrchen|labor|blutentnahme|edta|citrat|serum|plasma|blutbild|hämoglobin|\bhb\b|hba1c|kreatinin|kalium|transaminas|leukozyt|thrombozyt|erythrozyt|quick|\binr\b|\bgpt\b|\bgot\b|\btsh\b|blutzucker|glukose/ },
+    { id: 'notfall', name: 'Notfälle und Erste Hilfe', re: /notfall|reanim|wiederbeleb|bewusstlos|herzdruck|\baed\b|schock|seitenlage|anaphyla|krampfanfall|schlaganfall|herzinfarkt|\b112\b|bereitschaftsdienst|hyperventil|unterzucker|rettungs/ },
+    { id: 'herz', name: 'Herz, Kreislauf und Atmung', re: /herz|blutdruck|puls|\bekg\b|asthma|copd|hypertonie|kreislauf|atemnot|atmung|elektrode/ },
+    { id: 'fristen', name: 'Fristen, Zeiten und Altersgrenzen', re: /frist|wie lange|gültig|aufbewahr|verjähr|bis wann|innerhalb welcher|wie oft|ab welchem alter|in welchem alter|alle \d+ jahre/ },
+    { id: 'abrechnung', name: 'Abrechnung (EBM und GOÄ)', re: /goä|\bebm\b|abrechn|gebührenordnung|punktwert|steigerungs|liquidation|igel|orientierungswert|pauschale|kostenträger|faktor|schwellenwert|zuschläge|zusatzkennzeichen|icd/ },
+    { id: 'formulare', name: 'Formulare und Verordnungen', re: /rezept|muster \d|formular|vordruck|überweisung|verordnung|\beau\b|arbeitsunfähig|\begk\b|gesundheitskarte|hilfsmittel/ },
+    { id: 'recht', name: 'Schweigepflicht und Patientenrechte', re: /schweigepflicht|datenschutz|dsgvo|einwilligung|patientenrecht|patientenakte|einsicht|auskunft|behandlungsvertrag|praxisgemeinschaft/ },
+    { id: 'arbeit', name: 'Arbeits- und Ausbildungsrecht', re: /kündig|arbeitsvertrag|tarif|urlaub|probezeit|ausbild|jugendarbeitsschutz|jugendliche|betriebsrat|zeugnis|arbeitsgericht|teilzeit|mutterschutz|schwangere mfa|ruhepause|entgeltfortzahl|abmahn|bewerb|steuerklasse|lohn|brutto|minijob/ },
+    { id: 'sozial', name: 'Sozialversicherung', re: /sozialversicherung|krankenversicherung|krankenkasse|rentenversicherung|pflegeversicherung|unfallversicherung|berufsgenossenschaft|krankengeld|pflegegrad|\bgkv\b|\bpkv\b|zuzahlung/ },
+    { id: 'einkauf', name: 'Einkauf, Lager und Zahlung', re: /lieferer|kaufvertrag|angebot|skonto|rabatt|lagerhalt|lagerbestand|im lager|eingelagert|meldebestand|mahn|zahlungs|bestell|verzug|lastschrift|mangelhaft|käufer|inflation|kauft|geschäftsfähig/ },
+    { id: 'arznei', name: 'Arzneimittel', re: /arzneimittel|medikament|betäubungsmittel|\bbtm|generik|applikation|tablette|packungsgröße|aut-idem|parenteral|apotheke|wirkstoff/ },
+    { id: 'diagnostik', name: 'Untersuchung und Diagnostik', re: /röntgen|sonograf|ultraschall|\bmrt\b|\bct\b|endoskop|koloskop|spiegelung|urin|teststreifen|strahlen|lungenfunktion|spirometr/ },
+    { id: 'wunde', name: 'Wunden und kleine Chirurgie', re: /wund|naht|fäden|instrument|verbrenn|verbrüh|dekubitus|ulkus|ulcus|pinzette|nadelhalter|skalpell|steriles tuch/ },
+    { id: 'praevention', name: 'Prävention und Früherkennung', re: /früherkennung|vorsorge|screening|check-up|präventi|\bu\d\b|\bj1\b|gesundheitsuntersuchung|rauch|sucht|abhängig/ },
+    { id: 'kommunikation', name: 'Kommunikation und Patientenumgang', re: /kommunikation|gespräch|nachricht|zuhör|offene frage|beschwer|demenz|hörbehind|konflikt|kritik|telefon|anruf/ },
+    { id: 'organisation', name: 'Praxisorganisation und Qualitätsmanagement', re: /termin|qualitätsmanagement|qualitäts|pdca|eisenhower|zeitmanagement|\bteam|gefährdungsbeurteil|arbeitsschutz|ergonom|bildschirm|phishing|passwort|cirs|stop-prinzip|alpen|pareto|din 5008|geschäftsbrief/ },
+    { id: 'anatomie', name: 'Anatomie und Krankheitslehre', re: /gelenk|knochen|muskel|sehne|wirbel|niere|nephron|harn|darm|magen|leber|galle|bauchspeichel|hormon|diabetes|schilddrüse|haut|zyklus|schwanger|verdauung|enzym|fraktur|arthr|osteopor|flexion|bewegung|sportverletz|pille|bmi|zöliakie|entzündung|melanom|bläschen/ }
+  ];
+  const TOPIC_MIN = 4; // so viele Antworten braucht ein Thema für eine Quote
+  const qText = (q) => [q.q, ...(q.options || []), ...(q.items || []), ...(q.pairs || []).flat(), q.explanation || ''].join(' ').toLowerCase();
+  let topicIndex = null;
+  function topicQuestions() {
+    if (topicIndex) return topicIndex;
+    topicIndex = new Map(TOPICS.map((t) => [t.id, []]));
+    for (const q of qById.values()) {
+      const tx = qText(q);
+      TOPICS.forEach((t) => { if (t.re.test(tx)) topicIndex.get(t.id).push(q); });
+    }
+    return topicIndex;
+  }
+  function topicStats() {
+    const idx = topicQuestions();
+    return TOPICS.map((t) => {
+      const qs = idx.get(t.id);
+      let right = 0; let total = 0; let seen = 0; let wrongNow = 0;
+      qs.forEach((q) => {
+        const st = S.stats[q.id];
+        if (st) { right += st[0]; total += st[1]; seen++; } else if (S.wrong[q.id]) { total += S.wrong[q.id]; seen++; }
+        if (S.wrong[q.id]) wrongNow++;
+      });
+      return { t, qs, right, total, seen, wrongNow, rate: total ? Math.round((right / total) * 100) : null };
+    });
+  }
+  const ratedTopics = () => topicStats().filter((x) => x.total >= TOPIC_MIN).sort((a, b) => a.rate - b.rate || b.wrongNow - a.wrongNow);
+  const rateColor = (r) => (r < 50 ? 'var(--bad)' : r < 75 ? '#d97706' : 'var(--ok)');
+
+  function topicTeaser() {
+    const weak = ratedTopics().filter((x) => x.rate < 75).slice(0, 3);
+    return `<a class="plan-cta panel" href="#/themen">${icon.flag}<span><strong>${weak.length ? `Deine schwächsten Themen: ${weak.map((x) => `${esc(x.t.name)} (${x.rate} %)`).join(', ')}` : 'Stärken und Schwächen nach Themen'}</strong><small>${weak.length ? 'Gezielt die Fragen üben, die noch nicht sitzen' : 'Die App wertet deine Antworten nach Themen aus – z. B. Fristen, Labor, Abrechnung.'}</small></span>${icon.arrowR}</a>`;
+  }
+
+  function viewTopics() {
+    const all = topicStats();
+    const rated = ratedTopics();
+    const open = all.filter((x) => x.total < TOPIC_MIN && x.qs.length).sort((a, b) => b.qs.length - a.qs.length);
+    const row = (x) => `<div class="topic-row">
+        <div class="topic-main"><strong>${esc(x.t.name)}</strong><small class="muted">${x.seen} von ${x.qs.length} Fragen beantwortet${x.wrongNow ? ` · <span class="topic-wrong">${x.wrongNow} im Fehlerkorb</span>` : ''}</small></div>
+        <div class="topic-bar">${x.rate == null ? '<span class="muted small">noch keine Antworten</span>' : `${progressBar(x.rate, rateColor(x.rate))}<span>${x.rate} %</span>`}</div>
+        <a class="btn ${x.rate != null && x.rate < 75 ? 'primary' : ''}" href="#/themen/${x.t.id}">Üben</a>
+      </div>`;
+    render(`
+      ${crumbs([['#/fortschritt', 'Fortschritt'], [null, 'Themen']])}
+      <h1>Stärken und Schwächen</h1>
+      <p class="lead">Jede Frage ist Themen zugeordnet. Die Quote zeigt, wie viele deiner bisherigen Antworten in diesem Thema richtig waren – über Lernfeld-Quiz, Prüfungssimulation, Fehlerkorb und Abrechnungstrainer hinweg.</p>
+      ${rated.length ? `<h2 class="section-title">Ausgewertet – schwächstes Thema zuerst</h2><div class="panel topic-list">${rated.map(row).join('')}</div>`
+        : `<div class="empty">${icon.quiz}<p>Noch zu wenig Antworten für eine Auswertung. Ab ${TOPIC_MIN} Antworten pro Thema erscheint hier deine Quote.</p><a class="btn primary" href="#/lernfelder">Quiz starten</a></div>`}
+      ${open.length ? `<h2 class="section-title">Noch zu wenig Antworten</h2><div class="panel topic-list">${open.map(row).join('')}</div>` : ''}
+      <p class="muted small">„Üben“ stellt 10 Fragen zum Thema zusammen: zuerst Fragen aus dem Fehlerkorb, dann neue und unsichere Fragen.</p>
+    `, 'fortschritt');
+  }
+
+  function viewTopicRun(id) {
+    const t = TOPICS.find((x) => x.id === id);
+    if (!t) return notFound();
+    const start = () => {
+      const key = (q) => {
+        const st = S.stats[q.id];
+        const base = S.wrong[q.id] ? 0 : st ? 0.3 + st[0] / st[1] : 0.5;
+        return base + Math.random() * 0.4;
+      };
+      const qs = topicQuestions().get(id).map((q) => [key(q), q]).sort((a, b) => a[0] - b[0]).slice(0, 10).map((x) => x[1]);
+      runQuiz({
+        title: `Thema: ${t.name}`,
+        questions: shuffle(qs),
+        back: '#/themen',
+        crumbItems: [['#/fortschritt', 'Fortschritt'], ['#/themen', 'Themen'], [null, t.name]],
+        restart: start,
+        navKey: 'fortschritt'
+      });
+    };
+    start();
+  }
+
+  // ---------------------------------------------------------------------------
   // Fortschritt
   // ---------------------------------------------------------------------------
   function viewProgress(focus) {
@@ -1035,6 +1308,7 @@
         ${ring(overallProgress(), 150, 'Gesamt')}
         <p class="lead">Der Gesamtfortschritt je Lernfeld setzt sich zu gleichen Teilen aus gelesenen Lektionen, deinem besten Quiz-Ergebnis und sicher gelernten Karteikarten (ab Fach 3) zusammen.</p>
       </div>
+      ${topicTeaser()}
       <div class="table-wrap">
         <table class="tbl">
           <thead><tr><th>Lernfeld</th><th>Lektionen</th><th>Bestes Quiz</th><th>Versuche</th><th>Karten sicher</th><th>Gesamt</th></tr></thead>
@@ -2526,6 +2800,10 @@
     [/^#\/abrechnung\/([\w-]+)$/, viewAbrRun],
     [/^#\/freitext\/([\w-]+)$/, viewFreiRun],
     [/^#\/fehler$/, viewWrong],
+    [/^#\/themen$/, viewTopics],
+    [/^#\/merken$/, viewMerk],
+    [/^#\/merken\/(normwerte|begriffe)(?:\/([^/]+))?$/, viewMerkRun],
+    [/^#\/themen\/([\w-]+)$/, viewTopicRun],
     [/^#\/fehler\/start$/, viewWrongRun],
     [/^#\/lernplan$/, () => viewPlan()],
     [/^#\/lernplan\/(bearbeiten)$/, viewPlan],

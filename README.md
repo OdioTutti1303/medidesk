@@ -6,7 +6,7 @@ Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelde
 
 - **71 Lektionen** zu allen 12 Lernfeldern, mit Tabellen, Merke-Kästen und 8 schematischen Abbildungen (Herz, Kreislauf, Rettungskette, EKG-Elektroden, EKG-Kurve, Infektionskette, Wirbelsäule, Neunerregel)
 - **Kurzquiz nach jeder Lektion**: 3 Verständnisfragen (213 insgesamt) mit Sofort-Feedback; falsche Antworten landen im Fehlerkorb
-- **Quiz je Lernfeld** (296 Fragen, Einfach- und Mehrfachauswahl) mit Erklärung zu jeder Antwort
+- **Quiz je Lernfeld** (344 Aufgaben) mit Erklärung zu jeder Antwort: Einfach- und Mehrfachauswahl sowie 48 Zuordnungs- und Reihenfolge-Aufgaben wie in der Kammerprüfung (z. B. Röhrchen-Reihenfolge, EKG-Elektroden, Instrumentenaufbereitung); sie kommen auch in der Prüfungssimulation und im Fehlerkorb vor
 - **Prüfungssimulation**: die drei schriftlichen Prüfungsbereiche (Behandlungsassistenz, Betriebsorganisation und -verwaltung, Wirtschafts- und Sozialkunde) einzeln mit Timer; Gesamtergebnis gewichtet 40 : 40 : 20 mit den Bestehensregeln nach § 9 MedFAngAusbV und Hinweis auf die mündliche Ergänzungsprüfung; dazu ein gemischter Schnelltest
 - **Lernplan**: Prüfungstermin und Lerntage eintragen – die App verteilt alle offenen Lektionen, plant Quiz, Karteikarten, Rechentrainer und Fallaufgaben ein und reserviert die letzten zwei Wochen für Wiederholung und Prüfungssimulationen
 - **Fallaufgaben**: 6 durchgehende Patientenfälle (42 Fragen) vom Empfang bis zur Abrechnung, wie in der praktischen Prüfung
@@ -15,6 +15,8 @@ Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelde
 - **Praktische Prüfung**: 10 Prüfungsaufgaben (z. B. Blutentnahme, EKG, Impfung, Reanimation, Instrumentenaufbereitung) zum Durchspielen mit mitlaufender Uhr, Selbstcheck nach Prüfer-Checkliste (156 Prüfpunkte, wichtige Punkte markiert) und Fachgespräch-Training (50 Fragen mit Musterantwort)
 - **Rechentrainer**: 11 Aufgabentypen mit immer neuen Zahlen (Zuzahlung, Belastungsgrenze, Bezugspreis, Meldebestand, BMI, Schockindex, GOÄ, Entbindungstermin, Verjährung, Kündigungsfristen, Dosierung) samt Rechenweg
 - **Fehlerkorb**: falsch beantwortete Fragen gezielt wiederholen
+- **Stärken und Schwächen**: Auswertung aller Antworten nach 19 Themen (z. B. Fristen, Labor, Abrechnung, Hygiene) mit Quote und „Üben“-Runden, die zuerst Fehler und unsichere Fragen bringen
+- **Merk-Trainer**: kurze Runden zu 29 Normwerten (Vitalwerte, Blutbild, klinische Chemie, Gerinnung, Urin) und zu den 88 Fachbegriffen
 - **Karteikarten** (357 Karten inkl. Fachsprache) mit Lernkartei-Prinzip (5 Fächer, Wiederholung nach 1/2/4/8/16 Tagen)
 - **Fachsprache**: 88 Vorsilben, Nachsilben, Lagebezeichnungen, Organe und Begriffe
 - Volltextsuche (Taste `/`), helles/dunkles Design, Handy-tauglich, Fortschritt per Übertragungscode oder Datei sichern und auf andere Geräte übertragen (mit Erinnerung, wenn die letzte Sicherung über 30 Tage her ist)
@@ -70,6 +72,8 @@ Jedes Lernfeld liegt in einer eigenen Datei unter `js/data/lfXX.js`:
 - `cards`: Karteikarten `{ q, a }`
 - `quiz`: Fragen `{ q, options, correct, explanation }`; `correct` ist ein Index oder bei Mehrfachauswahl ein Array
 - Zusätzliche Lernfeld-Fragen stehen in `js/data/fragen-extra.js` und werden hinten an das Quiz des Lernfelds angehängt (neue Fragen immer ans Ende, damit die Fortschritts-IDs gleich bleiben)
+- Zuordnungs- und Reihenfolge-Aufgaben stehen in `js/data/typen.js` (`type: 'order'` mit `items` in richtiger Reihenfolge, `type: 'match'` mit `pairs` und optional `extra`); jede Aufgabe hat einen festen Schlüssel `k`
+- Normwerte für den Merk-Trainer stehen in `js/data/normwerte.js` (`options[0]` ist die richtige Antwort)
 
 Nach Änderungen an Dateien die Versionsnummer `CACHE` in `sw.js` erhöhen, damit installierte Apps die neuen Inhalte laden.
 
