@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null, sprache: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null, sprache: null, woche: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -242,6 +242,7 @@
         <a class="quick-card" href="#/ablaeufe"><span class="qi" style="--c:#be123c">${icon.flag}</span><span><strong>Abläufe sortieren</strong><small>Blutentnahme, EKG & Co. Schritt für Schritt</small></span></a>
         <a class="quick-card" href="#/wartezimmer"><span class="qi" style="--c:#7c3aed">${icon.flag}</span><span><strong>Wartezimmer-Manager</strong><small>Echtzeit: Räume belegen, Notfälle erkennen</small></span></a>
         <a class="quick-card" href="#/sprachen"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Mehrsprachig</strong><small>Praxiswörter auf Türkisch, Arabisch, Ukrainisch, Russisch, Polnisch</small></span></a>
+        <a class="quick-card" href="#/wochenbericht"><span class="qi" style="--c:#15803d">${icon.book}</span><span><strong>Wochenbericht</strong><small>Lernwoche drucken fürs Ausbildergespräch</small></span></a>
         <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
@@ -5107,6 +5108,74 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Wochenbericht: druckbare Lernwoche für Azubi und Ausbilder (aus S.log, S.stats, S.wrong)
+  // ---------------------------------------------------------------------------
+  function wbLfStand() {
+    // Gesamtstand je Lernfeld aus allen bisherigen Antworten (mind. 5 Antworten)
+    const agg = {};
+    Object.entries(S.stats || {}).forEach(([id, st]) => { const lf = lfOfId(id); if (!lf) return; const a = agg[lf] = agg[lf] || [0, 0]; a[0] += st[0]; a[1] += st[1]; });
+    return Object.entries(agg).filter(([, a]) => a[1] >= 5).map(([id, a]) => ({ lf: lfById.get(id), rate: pct(a[0], a[1]), n: a[1] })).filter((x) => x.lf).sort((a, b) => b.rate - a.rate);
+  }
+
+  function viewWoche(offset) {
+    offset = Math.min(0, +offset || 0);
+    const mon = mondayOf(new Date()); mon.setDate(mon.getDate() + offset * 7);
+    const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+    const w = berichtWeek(mon);
+    const name = (S.woche && S.woche.name) || '';
+    const stand = wbLfStand();
+    const strong = stand.filter((x) => x.rate >= 75).slice(0, 3);
+    const weak = stand.filter((x) => x.rate < 75).slice(-3).reverse();
+    const lfs = Object.entries(w.lfCount).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ lf: lfById.get(id), n })).filter((x) => x.lf);
+    const acts = {};
+    Object.entries(w.did).forEach(([k, n]) => { const [kind, label] = k.split('|'); const t = KIND_TEXT[kind] || kind; (acts[t] = acts[t] || { n: 0, labels: new Set() }).n += n; if (label && kind !== 'lesson' && kind !== 'hoer') acts[t].labels.add(label); });
+    const lessons = [...new Set(Object.keys(w.did).filter((k) => /^(lesson|hoer)\|/.test(k)).map((k) => k.split('|')[1]))];
+    const wrongN = Object.keys(S.wrong || {}).filter((id) => qById.has(id)).length;
+    const dayN = (d) => { const e = (S.log || {})[dayKey(d)]; return e ? e.q + Object.values(e.did).reduce((a, b) => a + b, 0) : 0; };
+    const maxN = Math.max(1, ...w.days.map(dayN));
+    render(`
+      <div class="no-print">
+        ${crumbs([['#/', 'Übersicht'], [null, 'Wochenbericht']])}
+        <h1>Wochenbericht</h1>
+        <p class="lead">Deine Lernwoche auf einer Seite – zum Ausdrucken oder als PDF für das Gespräch mit deiner Ausbilderin oder deinem Ausbilder. Mit Unterschriftszeilen, damit ihr festhalten könnt, dass ihr darüber gesprochen habt.</p>
+        <div class="bh-week">
+          <a class="btn ghost" href="#/wochenbericht/${offset - 1}" aria-label="Vorige Woche">${icon.arrowL}</a>
+          <div><strong>KW ${isoWeek(mon)}</strong><span class="muted">${fmtD(mon)} – ${fmtD(sun)}</span></div>
+          ${offset < 0 ? `<a class="btn ghost" href="#/wochenbericht/${offset + 1}" aria-label="Nächste Woche">${icon.arrowR}</a>` : '<span class="bh-spacer"></span>'}
+        </div>
+        <section class="panel sz-controls">
+          <label>Dein Name (nur für den Ausdruck, bleibt auf dem Gerät) <input id="wb-name" type="text" value="${esc(name)}" autocomplete="name" maxlength="60"></label>
+          <button class="btn primary" id="wb-print" type="button">Drucken oder als PDF speichern</button>
+        </section>
+      </div>
+      <article class="sz-sheet wb-sheet">
+        <header class="sz-head"><div><strong>Wochenbericht · KW ${isoWeek(mon)}</strong><span>${fmtD(mon)} – ${fmtD(sun)}${name ? ` · ${esc(name)}` : ''}</span></div><span>MediDesk</span></header>
+        ${w.active.length ? '' : '<p class="sz-empty">In dieser Woche wurde nicht mit MediDesk gelernt.</p>'}
+        <section class="sz-block"><h2>Lernaktivität</h2>
+          <div class="wb-days">${w.days.map((d) => { const n = dayN(d); return `<div class="wb-day"><div class="wb-bar"><span style="height:${Math.round((n / maxN) * 100)}%"></span></div><small>${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(d.getDay() + 6) % 7]}</small><b>${n}</b></div>`; }).join('')}</div>
+          <div class="wb-kpis"><div><b>${w.active.length}</b><small>Lerntage</small></div><div><b>${w.q}</b><small>Fragen beantwortet</small></div><div><b>${w.q ? pct(w.ok, w.q) + ' %' : '–'}</b><small>richtig</small></div><div><b>${wrongN}</b><small>Fragen im Fehlerkorb</small></div></div>
+        </section>
+        <div class="sz-cols">
+          <section class="sz-block"><h2>Bearbeitete Lernfelder</h2>${lfs.length ? `<ul>${lfs.map((x) => `<li>LF ${x.lf.nr}: ${esc(x.lf.short || x.lf.title)} <small>(${x.n})</small></li>`).join('')}</ul>` : '<p>–</p>'}</section>
+          <section class="sz-block"><h2>Übungen</h2>${Object.keys(acts).length ? `<ul>${Object.entries(acts).map(([t, a]) => `<li>${esc(t)} <small>(${a.n}×)</small>${a.labels.size ? `<br><small>${esc([...a.labels].slice(0, 3).join(', '))}${a.labels.size > 3 ? ' …' : ''}</small>` : ''}</li>`).join('')}</ul>` : '<p>–</p>'}</section>
+        </div>
+        ${lessons.length ? `<section class="sz-block"><h2>Gelesene Lektionen</h2><p>${esc(lessons.join(' · '))}</p></section>` : ''}
+        <div class="sz-cols">
+          <section class="sz-block"><h2>Stärken (Gesamtstand)</h2>${strong.length ? `<ul>${strong.map((x) => `<li>LF ${x.lf.nr}: ${esc(x.lf.short || x.lf.title)} – ${x.rate} %</li>`).join('')}</ul>` : '<p>Noch zu wenige Antworten für eine Auswertung.</p>'}</section>
+          <section class="sz-block"><h2>Daran arbeiten</h2>${weak.length ? `<ul>${weak.map((x) => `<li>LF ${x.lf.nr}: ${esc(x.lf.short || x.lf.title)} – ${x.rate} %</li>`).join('')}</ul>` : '<p>Keine Lernfelder unter 75 %.</p>'}</section>
+        </div>
+        <section class="sz-block wb-talk"><h2>Gespräch mit der Ausbilderin / dem Ausbilder</h2>
+          <div class="wb-lines"><span>Was lief gut?</span><span>Was üben wir nächste Woche in der Praxis?</span></div>
+          <div class="wb-sign"><div><span></span><small>Datum, Unterschrift Auszubildende/r</small></div><div><span></span><small>Datum, Unterschrift Ausbilder/in</small></div></div>
+        </section>
+        <footer class="sz-foot">Automatisch erstellt aus dem Lernprotokoll in MediDesk (nur auf diesem Gerät gespeichert). Der Wochenbericht ersetzt nicht den Ausbildungsnachweis nach Vorgabe der Ärztekammer.</footer>
+      </article>
+    `, 'wochenbericht');
+    $('#wb-name').addEventListener('change', (e) => { S.woche = { ...(S.woche || {}), name: e.target.value.trim() }; save(); viewWoche(offset); });
+    $('#wb-print').addEventListener('click', () => { S.woche = { ...(S.woche || {}), name: $('#wb-name').value.trim() }; save(); window.print(); });
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -5884,6 +5953,8 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/wochenbericht$/, () => viewWoche(0)],
+    [/^#\/wochenbericht\/(-?\d+)$/, viewWoche],
     [/^#\/sprachen$/, viewSprachen],
     [/^#\/sprachen\/quiz$/, viewSprQuiz],
     [/^#\/wartezimmer$/, viewWz],

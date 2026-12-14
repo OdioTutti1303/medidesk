@@ -1,5 +1,5 @@
 // Service Worker: macht MediDesk offline nutzbar (Cache-first, Aktualisierung im Hintergrund)
-const CACHE = 'medidesk-v45';
+const CACHE = 'medidesk-v46';
 const FILES = [
   './', 'index.html', 'css/styles.css', 'js/app.js', 'js/rechnen.js', 'manifest.webmanifest', 'assets/icon.svg', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable-512.png', 'assets/apple-touch-icon.png',
   'js/data/lf01.js', 'js/data/lf02.js', 'js/data/lf03.js', 'js/data/lf04.js', 'js/data/lf05.js', 'js/data/lf06.js',

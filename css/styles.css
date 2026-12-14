@@ -1244,3 +1244,21 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .sp-say svg { width: 18px; height: 18px; }
 .sp-ask { font-size: 1.8rem; margin: 18px 0 4px; }
 @media (max-width: 560px) { .sp-row { grid-template-columns: auto 1fr; } .sp-tr { grid-column: 2; } }
+
+/* Wochenbericht */
+.sz-controls input[type="text"] { font: inherit; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.wb-sheet ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.wb-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; max-width: 420px; }
+.wb-day { display: grid; justify-items: center; gap: 2px; font-size: 11px; }
+.wb-bar { height: 54px; width: 22px; background: #eef1f4; border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; }
+.wb-bar span { width: 100%; background: #0f766e; display: block; }
+.wb-kpis { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
+.wb-kpis div { display: grid; }
+.wb-kpis b { font-size: 18px; }
+.wb-kpis small { color: #55606a; }
+.wb-lines { display: grid; gap: 14px; margin: 6px 0 18px; }
+.wb-lines span { display: block; border-bottom: 1px solid #9aa3ab; padding-bottom: 26px; color: #55606a; font-size: 11px; }
+.wb-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.wb-sign span { display: block; border-bottom: 1px solid #1b1f23; height: 30px; }
+.wb-sign small { color: #55606a; font-size: 10px; }
+.wb-talk { break-inside: avoid; }
