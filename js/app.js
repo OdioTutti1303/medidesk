@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [] });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/berichtsheft"><span class="qi" style="--c:#a16207">${icon.book}</span><span><strong>Berichtsheft-Helfer</strong><small>Wochenentwurf aus deiner Lernwoche</small></span></a>
         <a class="quick-card" href="#/hoeren"><span class="qi" style="--c:#7c3aed">${speakerIcon}</span><span><strong>Hörmodus</strong><small>Lektionen und Fragen vorlesen lassen – für unterwegs</small></span></a>
         <a class="quick-card" href="#/telefon"><span class="qi" style="--c:#0369a1">${phoneIcon}</span><span><strong>Telefon-Training</strong><small>Anrufer sprechen – du antwortest richtig</small></span></a>
         <a class="quick-card" href="#/formulare"><span class="qi" style="--c:#be123c">${icon.book}</span><span><strong>Formular-Trainer</strong><small>Überweisung, AU, Rezept richtig ausfüllen</small></span></a>
@@ -346,10 +347,10 @@
       readBtn.classList.toggle('primary', !S.read[l.key]);
       readBtn.innerHTML = S.read[l.key] ? icon.check + 'Gelesen' : 'Als gelesen markieren';
     };
-    readBtn.addEventListener('click', () => { S.read[l.key] = !S.read[l.key]; save(); showRead(); });
+    readBtn.addEventListener('click', () => { S.read[l.key] = !S.read[l.key]; if (S.read[l.key]) logAct('lesson', l.title, lf.id); save(); showRead(); });
     // „Weiter" markiert die Lektion automatisch als gelesen
     const adv = $('[data-advance]');
-    if (adv) adv.addEventListener('click', () => { S.read[l.key] = true; save(); });
+    if (adv) adv.addEventListener('click', () => { if (!S.read[l.key]) logAct('lesson', l.title, lf.id); S.read[l.key] = true; save(); });
     labelLinks();
     markTerms($('.prose', view));
     $('.lesson header').insertAdjacentHTML('beforeend', termToggleHtml());
@@ -724,7 +725,21 @@
     draw();
   }
 
+  // Lernprotokoll je Tag (für den Ausbildungsnachweis-Helfer); nur lokal gespeichert
+  function logAct(kind, label, lf) {
+    const d = dayKey(new Date());
+    S.log = S.log || {};
+    const e = S.log[d] = S.log[d] || { q: 0, ok: 0, lf: {}, did: {} };
+    if (lf) e.lf[lf] = (e.lf[lf] || 0) + 1;
+    if (kind !== 'q') { const k = kind + '|' + (label || ''); e.did[k] = (e.did[k] || 0) + 1; }
+    const days = Object.keys(S.log).sort();
+    while (days.length > 400) delete S.log[days.shift()];
+  }
+  const lfOfId = (id) => { const m = /^(lf\d\d)/.exec(String(id || '')); return m ? m[1] : null; };
+
   function recordAnswer(q, right) {
+    logAct('q', '', lfOfId(q.id));
+    { const e = S.log[dayKey(new Date())]; e.q++; if (right) e.ok++; }
     if (right) delete S.wrong[q.id];
     else S.wrong[q.id] = (S.wrong[q.id] || 0) + 1;
     const st = S.stats[q.id] || [0, 0, 0];
@@ -904,6 +919,7 @@
       restart: start,
       onFinish: ({ right, total, score, seconds }) => {
         S.exams.push({ at: Date.now(), right, total, score, seconds });
+        logAct('exam', 'Prüfungssimulation');
         S.exams = S.exams.slice(-50);
       }
     });
@@ -925,6 +941,7 @@
       restart: start,
       onFinish: ({ right, total, score, seconds }) => {
         S.exams.push({ at: Date.now(), bereich: b.id, right, total, score, seconds });
+        logAct('exam', b.title || 'Prüfungsbereich');
         S.exams = S.exams.slice(-50);
       }
     });
@@ -1710,6 +1727,7 @@
         it.result = res;
         const s = S.calc[it.topic.id] || { right: 0, total: 0 };
         S.calc[it.topic.id] = { right: s.right + (res ? 1 : 0), total: s.total + 1, at: Date.now() };
+        logAct('calc', it.topic.title);
         save();
         draw();
       });
@@ -1878,6 +1896,7 @@
       const score = pct(right, steps.length);
       const prev = S.faelle[f.id] || { best: 0, attempts: 0 };
       S.faelle[f.id] = { best: Math.max(prev.best, score), last: score, attempts: prev.attempts + 1, at: Date.now() };
+      logAct('fall', f.title);
       touchStreak();
       save();
       render(`
@@ -2273,6 +2292,7 @@
       if (!talkOnly) {
         const prev = S.praxis[a.id] || { best: 0, attempts: 0 };
         S.praxis[a.id] = { best: Math.max(prev.best, score), last: score, attempts: prev.attempts + 1, at: Date.now(), time: elapsed };
+        logAct('praxis', a.title);
       }
       touchStreak();
       save();
@@ -2365,6 +2385,7 @@
       const score = pct(pts, qs.length);
       const prev = S.oral || { best: 0, rounds: 0 };
       S.oral = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('oral', 'Prüfergespräch');
       touchStreak();
       save();
       render(`
@@ -2549,6 +2570,7 @@
       const score = Math.round((bestN / n) * 60 + tri * 25 + (avg / 100) * 15);
       const prev = S.tag || { best: 0, rounds: 0 };
       S.tag = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('tag', 'Praxistag-Simulation');
       touchStreak(); save();
       const g = grade(score);
       const verdict = meters.s < 40 ? 'Die Patientensicherheit hat heute gelitten – schau dir die Notfälle noch einmal an.'
@@ -2692,6 +2714,7 @@
         S.label = S.label || {};
         const prev = S.label[id] || { best: 0, rounds: 0 };
         S.label[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+        logAct('label', f.title, lfOfId(f.lf));
         touchStreak(); save();
         draw();
       });
@@ -3182,6 +3205,7 @@
       S.suche = S.suche || {};
       const prev = S.suche[id] || { best: 0, rounds: 0 };
       S.suche[id] = { best: Math.max(prev.best, found.length), last: found.length, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('suche', sb.topic || sb.title, sb.lf);
       touchStreak(); save();
     }
 
@@ -3324,6 +3348,7 @@
         S.formular = S.formular || {};
         const prev = S.formular[id] || { best: 0, rounds: 0 };
         S.formular[id] = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+        logAct('formular', c.title);
         touchStreak(); save();
         draw();
       });
@@ -3426,6 +3451,7 @@
       S.tel = S.tel || {};
       const prev = S.tel[id] || { best: 0, rounds: 0 };
       S.tel[id] = { best: Math.max(prev.best, right), last: right, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('tel', c.title);
       touchStreak(); save();
       const next = TEL[ci + 1];
       render(`
@@ -3714,7 +3740,7 @@
     const lf = lfById.get(o.lf);
     const queue = [];
     lf.lessons.slice(o.lesson).forEach((l) => {
-      queue.push({ kind: 'title', l, show: l.title, say: `Lektion ${l.idx + 1}: ${speakable(l.title)}` });
+      queue.push({ kind: 'title', l, show: l.title, say: `Lektion ${l.idx + 1}: ${speakable(l.title)}`, log: true });
       if (o.text) lessonSentences(l.content).forEach((s) => queue.push({ kind: 'text', l, ...s }));
       if (o.quiz) l.check.forEach((q, qi) => queue.push({ kind: 'q', l, q, qi, n: l.check.length }));
     });
@@ -3781,6 +3807,7 @@
         return;
       }
       draw();
+      if (it.log && !it.logged) { it.logged = true; logAct('hoer', it.l.title, lf.id); save(); }
       if (it.kind === 'end') { say(it.say, () => { playing = false; hoerWakeLock(false); draw(); }); touchStreak(); save(); return; }
       say(it.say, advance);
     }
@@ -3845,6 +3872,134 @@
       if (/^(stopp?|pause|halt|anhalten)/.test(t)) return 'stopp';
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ausbildungsnachweis-Helfer: Wochenentwurf aus dem Lernprotokoll (S.log)
+  // plus selbst gewählte Praxistätigkeiten – bearbeitbar und kopierbar
+  // ---------------------------------------------------------------------------
+  const PRAXIS_TASKS = [
+    ['Empfang', ['Patientenaufnahme und Einlesen der Versichertenkarte', 'Terminvergabe am Telefon und vor Ort', 'Rezepte, Überweisungen und AU-Bescheinigungen vorbereitet', 'Post und Befunde sortiert und eingescannt']],
+    ['Assistenz', ['Blutentnahmen durchgeführt', 'Ruhe-EKG geschrieben', 'Blutdruck und Vitalwerte gemessen', 'Injektionen nach ärztlicher Anordnung vorbereitet', 'Verbandswechsel assistiert', 'Lungenfunktion (Spirometrie) durchgeführt', 'Laborproben vorbereitet und versandt', 'Impfungen vorbereitet und dokumentiert']],
+    ['Hygiene & Organisation', ['Medizinprodukte aufbereitet (Reinigung, Desinfektion, Sterilisation)', 'Flächendesinfektion in den Behandlungsräumen', 'Kühlschranktemperatur kontrolliert und dokumentiert', 'Material bestellt und Lieferung geprüft', 'Notfallkoffer kontrolliert']],
+    ['Verwaltung', ['Leistungen in der Praxissoftware erfasst', 'Quartalsabrechnung vorbereitet', 'Privatrechnungen nach GOÄ erstellt', 'Recall-Liste für Vorsorgetermine bearbeitet']]
+  ];
+  const KIND_TEXT = {
+    lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
+    oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining'
+  };
+  const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+  const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
+  const fmtD = (d) => `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;
+
+  function berichtWeek(mon) {
+    const days = range(7).map((i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return d; });
+    const lfCount = {}; const did = {}; let q = 0; let ok = 0; const active = [];
+    days.forEach((d) => {
+      const e = (S.log || {})[dayKey(d)];
+      if (!e) return;
+      active.push(d);
+      q += e.q; ok += e.ok;
+      Object.entries(e.lf).forEach(([k, v]) => { lfCount[k] = (lfCount[k] || 0) + v; });
+      Object.entries(e.did).forEach(([k, v]) => { did[k] = (did[k] || 0) + v; });
+    });
+    return { days, active, q, ok, lfCount, did };
+  }
+
+  function berichtDraft(w) {
+    const lfs = Object.entries(w.lfCount).sort((a, b) => b[1] - a[1]).map(([id]) => lfById.get(id)).filter(Boolean);
+    const lessons = Object.keys(w.did).filter((k) => /^(lesson|hoer)\|/.test(k)).map((k) => k.split('|')[1]);
+    const uniq = [...new Set(lessons)];
+    const other = Object.entries(w.did).filter(([k]) => !/^(lesson|hoer)\|/.test(k));
+    const lines = [];
+    if (lfs.length) lines.push(`Lernfelder: ${lfs.map((lf) => `LF ${lf.nr} – ${lf.short || lf.title}`).join('; ')}.`);
+    if (uniq.length) lines.push(`Erarbeitete Themen: ${uniq.join(', ')}.`);
+    const grouped = {};
+    other.forEach(([k]) => { const [kind, label] = k.split('|'); (grouped[kind] = grouped[kind] || new Set()).add(label); });
+    Object.entries(grouped).forEach(([kind, set]) => {
+      const labels = [...set].filter((x) => x && x !== KIND_TEXT[kind]);
+      lines.push(`${KIND_TEXT[kind] || kind}${labels.length ? `: ${labels.join(', ')}` : ''}.`);
+    });
+    if (w.q) lines.push(`Wiederholung mit ${w.q} Übungsfragen (${pct(w.ok, w.q)} % richtig).`);
+    return lines.join('\n');
+  }
+
+  function viewBericht(offset) {
+    offset = +offset || 0;
+    const mon = mondayOf(new Date()); mon.setDate(mon.getDate() + offset * 7);
+    const fri = new Date(mon); fri.setDate(fri.getDate() + 4);
+    const wk = dayKey(mon);
+    const w = berichtWeek(mon);
+    const saved = (S.bericht || {})[wk] || {};
+    const tasks = new Set(saved.tasks || []);
+    const lernText = saved.lern != null ? saved.lern : berichtDraft(w);
+    const praxisText = saved.praxis != null ? saved.praxis : [...tasks].join('.\n') + (tasks.size ? '.' : '');
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Ausbildungsnachweis']])}
+      <h1>Ausbildungsnachweis-Helfer</h1>
+      <p class="lead">Die App kennt deine Lernwoche – daraus entsteht ein Entwurf für dein Berichtsheft. Ergänze, was du in der Praxis gemacht hast, passe den Text an und kopiere ihn in deinen Nachweis.</p>
+      <div class="bh-week">
+        <a class="btn ghost" href="#/berichtsheft/${offset - 1}" aria-label="Vorige Woche">${icon.arrowL}</a>
+        <div><strong>KW ${isoWeek(mon)}</strong><span class="muted">${fmtD(mon)} – ${fmtD(fri)}</span></div>
+        ${offset < 0 ? `<a class="btn ghost" href="#/berichtsheft/${offset + 1}" aria-label="Nächste Woche">${icon.arrowR}</a>` : '<span class="bh-spacer"></span>'}
+      </div>
+      <div class="bh-days" aria-label="Lerntage dieser Woche">${w.days.map((d) => { const e = (S.log || {})[dayKey(d)]; const n = e ? e.q + Object.values(e.did).reduce((a, b) => a + b, 0) : 0; return `<span class="bh-day ${n ? 'on' : ''}" title="${n} Lernaktivitäten"><small>${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(d.getDay() + 6) % 7]}</small>${d.getDate()}.</span>`; }).join('')}</div>
+
+      <section class="panel bh-sec">
+        <h2>1. Betriebliche Tätigkeiten</h2>
+        <p class="muted small">Tippe an, was du diese Woche in der Praxis gemacht hast – oder schreib es direkt in das Textfeld.</p>
+        ${PRAXIS_TASKS.map(([g, list]) => `<div class="bh-group"><span class="bh-glabel">${esc(g)}</span><div class="bh-chips">${list.map((t) => `<button type="button" class="bh-chip ${tasks.has(t) ? 'on' : ''}" aria-pressed="${tasks.has(t)}" data-task="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`).join('')}
+        <textarea class="frei-text" id="bh-praxis" rows="5" placeholder="z. B. Blutentnahmen durchgeführt …">${esc(praxisText)}</textarea>
+        <button class="btn small-btn" type="button" data-copy="bh-praxis">Kopieren</button>
+      </section>
+
+      <section class="panel bh-sec">
+        <h2>2. Unterweisungen, Schulungen</h2>
+        <p class="muted small">z. B. Hygieneunterweisung, Datenschutzschulung, Notfalltraining im Team.</p>
+        <textarea class="frei-text" id="bh-unter" rows="3">${esc(saved.unter || '')}</textarea>
+        <button class="btn small-btn" type="button" data-copy="bh-unter">Kopieren</button>
+      </section>
+
+      <section class="panel bh-sec">
+        <h2>3. Berufsschule und Lernen</h2>
+        ${w.active.length ? `<p class="muted small">Automatisch erstellt aus ${w.active.length} Lerntag${w.active.length === 1 ? '' : 'en'} in MediDesk. Ergänze die Themen aus dem Unterricht.</p>` : '<p class="muted small">In dieser Woche hast du nicht in MediDesk gelernt (das Protokoll gibt es seit dieser Version). Trag die Unterrichtsthemen selbst ein.</p>'}
+        <textarea class="frei-text" id="bh-lern" rows="6">${esc(lernText)}</textarea>
+        <div class="hero-actions"><button class="btn small-btn" type="button" data-copy="bh-lern">Kopieren</button>${w.active.length ? '<button class="btn ghost" type="button" id="bh-regen">Entwurf neu erzeugen</button>' : ''}</div>
+      </section>
+
+      <div class="hero-actions"><button class="btn primary" type="button" id="bh-all">Ganze Woche kopieren</button></div>
+      <p class="muted small bh-note">Hinweis: Der Ausbildungsnachweis ist Voraussetzung für die Zulassung zur Prüfung und wird regelmäßig von der Ausbilderin oder dem Ausbilder abgezeichnet. Formuliere in eigenen Worten und richte dich nach der Vorlage deiner Ärztekammer – der Entwurf hier ist nur eine Hilfe. Alles bleibt auf diesem Gerät.</p>
+    `, 'berichtsheft');
+
+    const store = () => {
+      S.bericht = S.bericht || {};
+      S.bericht[wk] = { tasks: [...tasks], praxis: $('#bh-praxis').value, unter: $('#bh-unter').value, lern: $('#bh-lern').value };
+      save();
+    };
+    $$('.bh-chip', view).forEach((b) => b.addEventListener('click', () => {
+      const t = b.dataset.task; const ta = $('#bh-praxis');
+      const has = tasks.has(t);
+      if (has) {
+        tasks.delete(t);
+        ta.value = ta.value.split('\n').filter((line) => line.replace(/\.$/, '').trim() !== t).join('\n');
+      } else {
+        tasks.add(t);
+        ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + t + '.';
+      }
+      b.classList.toggle('on', !has); b.setAttribute('aria-pressed', String(!has));
+      store();
+    }));
+    ['#bh-praxis', '#bh-unter', '#bh-lern'].forEach((id) => $(id).addEventListener('input', store));
+    $('#bh-regen')?.addEventListener('click', () => { $('#bh-lern').value = berichtDraft(w); store(); toast('Entwurf neu erzeugt.'); });
+    const copy = async (text, btn) => {
+      try { await navigator.clipboard.writeText(text); toast('Kopiert.'); }
+      catch (e) { toast('Kopieren nicht möglich – bitte Text markieren und kopieren.'); }
+      btn && btn.blur();
+    };
+    $$('[data-copy]', view).forEach((b) => b.addEventListener('click', () => copy($('#' + b.dataset.copy).value, b)));
+    $('#bh-all').addEventListener('click', (e) => copy(
+      `Ausbildungsnachweis KW ${isoWeek(mon)} (${fmtD(mon)} – ${fmtD(fri)})\n\nBetriebliche Tätigkeiten:\n${$('#bh-praxis').value.trim() || '–'}\n\nUnterweisungen, Schulungen:\n${$('#bh-unter').value.trim() || '–'}\n\nBerufsschule und Lernen:\n${$('#bh-lern').value.trim() || '–'}`, e.currentTarget));
   }
 
   // ---------------------------------------------------------------------------
@@ -3980,6 +4135,7 @@
         const sc = Math.round(freiScore(t, ticked.size) * 100);
         const prev = S.frei[t.id] || { best: 0, attempts: 0 };
         S.frei[t.id] = { best: Math.max(prev.best, sc), last: sc, attempts: prev.attempts + 1, at: Date.now() };
+        logAct('frei', 'Freitextaufgaben', t.lf ? 'lf' + String(t.lf).padStart(2, '0') : null);
       });
       touchStreak();
       save();
@@ -4163,6 +4319,7 @@
     function record(it) {
       const s = abrStat(it.topic.id);
       S.abr[it.topic.id] = { right: s.right + (it.right ? 1 : 0), total: s.total + 1, at: Date.now() };
+      logAct('abr', it.topic.title);
       if (it.qid && qById.has(it.qid)) recordAnswer(qById.get(it.qid), it.right);
       save();
     }
@@ -4618,6 +4775,8 @@
     [/^#\/formulare$/, viewFormHome],
     [/^#\/telefon$/, viewTelHome],
     [/^#\/hoeren$/, viewHoeren],
+    [/^#\/berichtsheft$/, () => viewBericht(0)],
+    [/^#\/berichtsheft\/(-?\d+)$/, viewBericht],
     [/^#\/klasse$/, () => viewKlasse('neu')],
     [/^#\/klasse\/auswertung$/, () => viewKlasse('auswertung')],
     [/^#\/klasse\/test\/([\w-]+)$/, viewKlasseTest],

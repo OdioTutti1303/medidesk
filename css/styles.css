@@ -981,3 +981,24 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .hoer-pp { min-width: 200px !important; font-size: 1.1rem; }
 .hoer-foot { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .hoer-setup[hidden], .hoer-player[hidden] { display: none; }
+
+/* Ausbildungsnachweis-Helfer */
+.bh-week { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.bh-week > div { display: grid; text-align: center; }
+.bh-week strong { font-size: 1.2rem; }
+.bh-spacer { width: 44px; }
+.bh-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 16px; }
+.bh-day { display: grid; justify-items: center; padding: 6px 0; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-weight: 600; }
+.bh-day small { font-weight: 500; font-size: .72rem; }
+.bh-day.on { background: var(--ok-soft); color: var(--ok); }
+.bh-sec { display: grid; gap: 10px; margin-bottom: 14px; }
+.bh-sec h2 { margin: 0; font-size: 1.15rem; }
+.bh-sec p { margin: 0; }
+.bh-sec > .btn, .bh-sec .hero-actions { justify-self: start; margin: 0; }
+.bh-group { display: grid; gap: 6px; }
+.bh-glabel { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.bh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bh-chip { font: inherit; font-size: .88rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.bh-chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.bh-chip.on::before { content: '✓ '; }
+.bh-note { margin-top: 12px; }
