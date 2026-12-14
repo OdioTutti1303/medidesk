@@ -3,7 +3,9 @@
  * ch: Kanal (tel, empfang, wartezimmer, team, post).
  * Optionen: best = beste Entscheidung; s/k/a = Auswirkung auf Patientensicherheit, Patientenzufriedenheit, Praxisablauf;
  * min = Minuten, die die Entscheidung kostet; fb = Rückmeldung.
- * Stand: Dezember 2026.
+ * Stand: Dezember 2026. Faktencheck: eGK-Frist (BMV-Ä), GOÄ-Faktoren (GOÄ 1982 gilt weiter), erste Kopie kostenlos (EuGH C-307/22),
+ * IGeL schriftlich vorab (§ 18 Abs. 8 BMV-Ä, § 630c BGB), Radiologie nur auf Überweisung (§ 13 Abs. 4 BMV-Ä),
+ * HIV-PEP ≤ 2 h ideal / ≤ 24 h perkutan (AWMF 055-004), Giftnotruf: kein Erbrechen, keine Milch.
  */
 window.MFA_PRAXISTAG = [
   // ---------- Priorität 1: akut ----------
@@ -61,7 +63,7 @@ window.MFA_PRAXISTAG = [
     title: 'Ohne Versichertenkarte',
     text: 'Ein neuer, gesetzlich versicherter Patient kommt mit akuten Rückenschmerzen. Seine Gesundheitskarte hat er zu Hause vergessen.',
     options: [
-      { t: 'Behandeln lassen; er muss die eGK innerhalb von 10 Tagen nachreichen, sonst ist eine Privatrechnung zulässig.', best: true, s: 5, k: 10, a: 5, min: 4, fb: 'Richtig: Nach dem Bundesmantelvertrag kann die Karte nachgereicht werden. Wird sie bis Quartalsende vorgelegt, wird eine bezahlte Privatrechnung erstattet.' },
+      { t: 'Behandeln lassen; er muss die eGK innerhalb von 10 Tagen nachreichen, sonst ist eine Privatrechnung zulässig.', best: true, s: 5, k: 10, a: 5, min: 4, fb: 'Richtig: Nach dem Bundesmantelvertrag kann die Karte nachgereicht werden. Wird sie bis Quartalsende vorgelegt, muss die Praxis eine schon bezahlte Privatrechnung zurückzahlen.' },
       { t: 'Ihn freundlich nach Hause schicken, die Karte zu holen, und ihm danach einen neuen Termin geben.', s: -10, k: -15, a: 0, min: 2, fb: 'Falsch: Eine akute Behandlung darf nicht an der fehlenden Karte scheitern.' },
       { t: 'Sofort eine Privatrechnung ausstellen und vor der Behandlung eine Barzahlung als Sicherheit verlangen.', s: 0, k: -15, a: -5, min: 4, fb: 'Zu früh: Erst wenn die Karte nicht innerhalb von 10 Tagen vorgelegt wird, darf privat abgerechnet werden.' }
     ] },
@@ -69,9 +71,9 @@ window.MFA_PRAXISTAG = [
     title: 'Nadelstichverletzung',
     text: 'Ihre Kollegin hat sich beim Aufräumen an einer gebrauchten Kanüle gestochen. Sie will „nur schnell ein Pflaster drauf“.',
     options: [
-      { t: 'Blutung fördern, desinfizieren, sofort zur Ärztin bzw. zum D-Arzt, ins Verbandbuch eintragen und der BG melden.', best: true, s: 15, k: 0, a: -5, min: 8, fb: 'Richtig: Eine schnelle Abklärung (Serostatus, ggf. HIV-Postexpositionsprophylaxe innerhalb weniger Stunden) ist entscheidend.' },
+      { t: 'Blutung fördern, desinfizieren, sofort zur Ärztin bzw. zum D-Arzt, ins Verbandbuch eintragen und der BG melden.', best: true, s: 15, k: 0, a: -5, min: 8, fb: 'Richtig: Eine schnelle Abklärung ist entscheidend: Serostatus prüfen und ggf. eine HIV-Postexpositionsprophylaxe beginnen – möglichst innerhalb von 2 Stunden, nach einem Stich spätestens nach 24 Stunden.' },
       { t: 'Pflaster drauf und weiterarbeiten – Kanülen werden ja vor dem Wegwerfen ohnehin kaum noch benutzt.', s: -20, k: 0, a: 5, min: 1, fb: 'Gefährlich: Hepatitis B, C und HIV können übertragen werden. Ohne Meldung gibt es auch keinen Versicherungsschutz.' },
-      { t: 'Die Wunde kräftig ausdrücken, mit Wasser abspülen und den Vorfall nach Feierabend in Ruhe melden.', s: -5, k: 0, a: 0, min: 3, fb: 'Teilweise: Quetschen kann Erreger tiefer drücken. Und die Ärztin muss sofort Bescheid wissen – eine Prophylaxe wirkt nur in den ersten Stunden.' }
+      { t: 'Die Wunde kräftig ausdrücken, mit Wasser abspülen und den Vorfall nach Feierabend in Ruhe melden.', s: -5, k: 0, a: 0, min: 3, fb: 'Teilweise: Quetschen kann Erreger tiefer drücken. Und die Ärztin muss sofort Bescheid wissen – eine HIV-Prophylaxe sollte möglichst innerhalb von 2 Stunden beginnen.' }
     ] },
   { id: 'kuehlschrank', prio: 2, ch: 'team', lf: 6, teaser: 'Der Kühlschrank im Labor piept.',
     title: 'Impfstoff-Kühlschrank zu warm',
@@ -199,7 +201,7 @@ window.MFA_PRAXISTAG = [
     title: 'Kopie der Patientenakte',
     text: 'Ein Patient möchte eine Kopie seiner Patientenakte. Er fragt, was das kostet.',
     options: [
-      { t: 'Identität prüfen, die Ärztin informieren und erklären: Er hat ein Einsichtsrecht, die erste Kopie ist kostenlos.', best: true, s: 5, k: 10, a: 5, min: 3, fb: 'Richtig: Einsichtsrecht nach § 630g BGB; nach der DSGVO ist die erste Kopie unentgeltlich.' },
+      { t: 'Identität prüfen, die Ärztin informieren und erklären: Er hat ein Einsichtsrecht, die erste Kopie ist kostenlos.', best: true, s: 5, k: 10, a: 5, min: 3, fb: 'Richtig: Einsichtsrecht nach § 630g BGB; die erste Kopie ist nach der DSGVO unentgeltlich (EuGH, Urteil von 2023).' },
       { t: 'Erklären, dass die Akte Eigentum der Praxis ist und Patienten sie grundsätzlich nicht einsehen dürfen.', s: 0, k: -15, a: 0, min: 1, fb: 'Falsch: Patienten haben ein gesetzliches Einsichtsrecht.' },
       { t: 'Sofort alles kopieren und mitgeben – er kennt sich ja aus, ein Ausweis ist bei Stammpatienten unnötig.', s: -10, k: 5, a: 0, min: 5, fb: 'Falsch: Ohne Identitätsprüfung könnten Daten an Unbefugte gelangen.' }
     ] },
