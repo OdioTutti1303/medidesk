@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/suchbild"><span class="qi" style="--c:#b45309">${icon.quiz}</span><span><strong>Fehlersuchbilder</strong><small>Hygiene- und Datenschutzfehler in der Praxis finden</small></span></a>
         <a class="quick-card" href="#/duell"><span class="qi" style="--c:#c2410c">${icon.flame}</span><span><strong>Duell per Link</strong><small>Fordere jemanden heraus – dieselben 10 Fragen</small></span></a>
         <a class="quick-card" href="#/beschriften"><span class="qi" style="--c:#be185d">${icon.quiz}</span><span><strong>Abbildungen beschriften</strong><small>Herz, EKG, Haut, Verdauung u. v. m. selbst beschriften</small></span></a>
         <a class="quick-card" href="#/merken"><span class="qi" style="--c:#0e7490">${icon.cards}</span><span><strong>Merk-Trainer</strong><small>Normwerte und Fachbegriffe in kurzen Runden</small></span></a>
@@ -3093,6 +3094,136 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Fehlersuchbilder: Fehler in gezeichneten Praxisszenen antippen
+  // ---------------------------------------------------------------------------
+  const SUCH = window.MFA_SUCHBILDER || [];
+  function viewSuchHome() {
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Fehlersuchbilder']])}
+      <h1>Fehlersuchbilder</h1>
+      <p class="lead">Was stimmt hier nicht? Tippe in der Szene auf alles, was gegen Hygiene, Arbeitsschutz oder Datenschutz verstößt. Zu jedem Fehler erfährst du, welche Regel dahintersteht.</p>
+      <div class="lq-grid">
+        ${SUCH.map((sb) => {
+          const st = (S.suche || {})[sb.id];
+          return `<a class="lq-tile" href="#/suchbild/${sb.id}" style="--c:#b45309">
+            <span class="lq-thumb sb-thumb">${sb.svg}</span>
+            <span class="lq-meta"><strong>${esc(sb.title)}</strong><small class="muted">${esc(sb.topic)} · ${sb.errors.length} Fehler</small>
+            ${st ? `<span class="pill ${st.best === sb.errors.length ? 'ok' : ''}">${st.best === sb.errors.length ? icon.check : ''}Bestes: ${st.best} von ${sb.errors.length}</span>` : ''}</span>
+          </a>`;
+        }).join('')}
+      </div>
+    `, 'suchbild');
+  }
+
+  function viewSuch(id) {
+    const sb = SUCH.find((x) => x.id === id);
+    if (!sb) return notFound();
+    let found; let misses; let revealed; let t0; let hintAt;
+    const reset = () => { found = []; misses = 0; revealed = false; t0 = Date.now(); hintAt = null; };
+    reset();
+    const n = sb.errors.length;
+    const done = () => revealed || found.length === n;
+
+    function draw() {
+      render(`
+        ${crumbs([['#/suchbild', 'Fehlersuchbilder'], [null, sb.title]])}
+        <h1 class="sr-only">Fehlersuchbild ${esc(sb.title)}</h1>
+        <div class="quiz-top"><span class="eyebrow">${esc(sb.topic)}</span><span class="muted" aria-live="polite">${found.length} von ${n} gefunden${misses ? ` · ${misses} daneben` : ''}</span></div>
+        ${progressBar(pct(found.length, n), '#b45309')}
+        <p class="muted sb-intro">${esc(sb.intro)}</p>
+        <div class="sb-stage" id="sb-stage">${sb.svg}</div>
+        ${done() ? resultHtml() : `
+          <div class="quiz-actions">
+            <button class="btn ghost" id="sb-hint" type="button">Tipp: Wo ungefähr?</button>
+            <button class="btn ghost" id="sb-reveal" type="button">Auflösen</button>
+          </div>`}
+        <ol class="sb-list">
+          ${sb.errors.map((e, i) => (found.includes(i) || revealed) ? `<li class="${found.includes(i) ? 'ok' : 'miss'}" value="${i + 1}">
+            <strong>${esc(e.title)}</strong>${found.includes(i) ? '' : ' <em class="muted">– nicht gefunden</em>'}<p>${esc(e.expl)}</p></li>` : '').join('')}
+        </ol>
+      `, 'suchbild');
+      decorate();
+      if (done()) { $('#sb-again').addEventListener('click', () => { reset(); draw(); }); return; }
+      $('#sb-hint').addEventListener('click', () => {
+        const open = sb.errors.map((e, i) => i).filter((i) => !found.includes(i));
+        hintAt = open[Math.floor(Math.random() * open.length)];
+        draw();
+      });
+      $('#sb-reveal').addEventListener('click', () => { revealed = true; finish(); draw(); });
+    }
+
+    function resultHtml() {
+      const sec = Math.round((Date.now() - t0) / 1000);
+      return `<div class="feedback ${found.length === n ? 'ok' : 'bad'}" role="status">
+        <strong>${found.length === n ? `Alle ${n} Fehler gefunden!` : `${found.length} von ${n} Fehlern gefunden.`}</strong>
+        <p>${misses} Mal daneben getippt${found.length === n && !revealed ? ` · Zeit: ${Math.floor(sec / 60)}:${pad2(sec % 60)} Min` : ''}. Unten stehen alle Fehler mit Erklärung.</p>
+      </div>
+      <div class="hero-actions"><button class="btn primary" id="sb-again" type="button">Noch einmal</button><a class="btn" href="#/suchbild">Anderes Bild</a><a class="btn ghost" href="#/lf/${sb.lf}">Zum Lernfeld</a></div>`;
+    }
+
+    function finish() {
+      S.suche = S.suche || {};
+      const prev = S.suche[id] || { best: 0, rounds: 0 };
+      S.suche[id] = { best: Math.max(prev.best, found.length), last: found.length, rounds: prev.rounds + 1, at: Date.now() };
+      touchStreak(); save();
+    }
+
+    function decorate() {
+      const svg = $('#sb-stage svg');
+      const NS = 'http://www.w3.org/2000/svg';
+      const g = document.createElementNS(NS, 'g');
+      sb.errors.forEach((e, i) => {
+        const isFound = found.includes(i);
+        if (!isFound && !revealed && hintAt !== i) return;
+        const c = document.createElementNS(NS, 'circle');
+        Object.entries({ cx: e.x, cy: e.y, r: hintAt === i && !isFound && !revealed ? e.r + 45 : e.r + 4 }).forEach(([k, v]) => c.setAttribute(k, v));
+        c.setAttribute('class', isFound ? 'sb-mark ok' : revealed ? 'sb-mark miss' : 'sb-mark hint');
+        g.append(c);
+        if (isFound || revealed) {
+          const b = document.createElementNS(NS, 'g');
+          b.setAttribute('class', `sb-num ${isFound ? 'ok' : 'miss'}`);
+          const bc = document.createElementNS(NS, 'circle');
+          Object.entries({ cx: e.x + e.r * 0.72, cy: e.y - e.r * 0.72, r: 11 }).forEach(([k, v]) => bc.setAttribute(k, v));
+          const bt = document.createElementNS(NS, 'text');
+          Object.entries({ x: e.x + e.r * 0.72, y: e.y - e.r * 0.72 + 4, 'text-anchor': 'middle' }).forEach(([k, v]) => bt.setAttribute(k, v));
+          bt.textContent = i + 1;
+          b.append(bc, bt);
+          g.append(b);
+        }
+      });
+      svg.append(g);
+      if (done()) return;
+      svg.classList.add('sb-play');
+      svg.addEventListener('click', (ev) => {
+        const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+        const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+        // nächstgelegenen noch offenen Fehler im Trefferkreis suchen (etwas Toleranz für Finger)
+        let hit = -1; let bestD = Infinity;
+        sb.errors.forEach((e, i) => {
+          const d = Math.hypot(p.x - e.x, p.y - e.y);
+          if (d <= e.r + 10 && d < bestD) { bestD = d; hit = i; }
+        });
+        if (hit >= 0 && !found.includes(hit)) {
+          found.push(hit); hintAt = hintAt === hit ? null : hintAt;
+          if (found.length === n) finish();
+          draw();
+          toast(`Gefunden: ${sb.errors[hit].title}`);
+        } else if (hit < 0) {
+          misses++;
+          const m = document.createElementNS(NS, 'g');
+          m.setAttribute('class', 'sb-missmark');
+          m.innerHTML = `<line x1="${p.x - 8}" y1="${p.y - 8}" x2="${p.x + 8}" y2="${p.y + 8}"/><line x1="${p.x + 8}" y1="${p.y - 8}" x2="${p.x - 8}" y2="${p.y + 8}"/>`;
+          svg.append(m);
+          setTimeout(() => m.remove(), 700);
+          $('.quiz-top .muted').textContent = `${found.length} von ${n} gefunden · ${misses} daneben`;
+        }
+      });
+    }
+
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -3859,6 +3990,8 @@
     [/^#\/praxistag$/, viewPraxistag],
     [/^#\/beschriften$/, viewLabelHome],
     [/^#\/duell$/, viewDuelHome],
+    [/^#\/suchbild$/, viewSuchHome],
+    [/^#\/suchbild\/([\w-]+)$/, viewSuch],
     [/^#\/duell\/([\w-]+)$/, viewDuel],
     [/^#\/beschriften\/([\w-]+)$/, viewLabel],
     [/^#\/praxis\/([\w-]+)$/, viewPraxis],

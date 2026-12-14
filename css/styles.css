@@ -842,3 +842,23 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .gl-part small { color: var(--muted); font-size: .8rem; }
 .gl-plus { color: var(--muted); font-weight: 700; }
 .term-toggle { display: flex; margin-top: 8px; font-size: .82rem; padding: 6px 10px; }
+
+/* Fehlersuchbilder */
+.sb-thumb { margin: 0; padding: 0; display: block; overflow: hidden; pointer-events: none; }
+.sb-thumb svg { width: 100%; height: 150px; object-fit: cover; display: block; }
+.sb-intro { margin: 10px 0; }
+.sb-stage { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #e7f0ef; }
+.sb-stage svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+.sb-stage svg.sb-play { cursor: crosshair; }
+.sb-mark { fill: none; stroke-width: 4; }
+.sb-mark.ok { stroke: #15803d; }
+.sb-mark.miss { stroke: #b91c1c; stroke-dasharray: 8 6; }
+.sb-mark.hint { stroke: #d97706; stroke-width: 3; stroke-dasharray: 6 6; fill: rgba(217, 119, 6, .08); }
+.sb-num circle { fill: #15803d; }
+.sb-num.miss circle { fill: #b91c1c; }
+.sb-num text { fill: #fff; font-size: 13px; font-weight: 700; }
+.sb-missmark line { stroke: #b91c1c; stroke-width: 4; stroke-linecap: round; }
+.sb-list { margin: 18px 0 0; padding-left: 26px; display: grid; gap: 10px; }
+.sb-list li p { margin: 4px 0 0; }
+.sb-list li.ok::marker { color: var(--ok); font-weight: 700; }
+.sb-list li.miss::marker { color: var(--bad); font-weight: 700; }
