@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '' });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/hoeren"><span class="qi" style="--c:#7c3aed">${speakerIcon}</span><span><strong>Hörmodus</strong><small>Lektionen und Fragen vorlesen lassen – für unterwegs</small></span></a>
         <a class="quick-card" href="#/telefon"><span class="qi" style="--c:#0369a1">${phoneIcon}</span><span><strong>Telefon-Training</strong><small>Anrufer sprechen – du antwortest richtig</small></span></a>
         <a class="quick-card" href="#/formulare"><span class="qi" style="--c:#be123c">${icon.book}</span><span><strong>Formular-Trainer</strong><small>Überweisung, AU, Rezept richtig ausfüllen</small></span></a>
         <a class="quick-card" href="#/suchbild"><span class="qi" style="--c:#b45309">${icon.quiz}</span><span><strong>Fehlersuchbilder</strong><small>Hygiene- und Datenschutzfehler in der Praxis finden</small></span></a>
@@ -1955,6 +1956,7 @@
     u.rate = opts.rate || 1;
     u.pitch = opts.pitch || 1;
     if (opts.onend) { u.onend = opts.onend; u.onerror = opts.onend; }
+    speakText.current = u; // Referenz halten: sonst kann Chrome das Ende-Ereignis verlieren
     window.speechSynthesis.speak(u);
   }
 
@@ -3622,6 +3624,230 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Hörmodus: Lektionen und Kurzquiz-Fragen vorlesen, Antwort per Antippen,
+  // automatisch nach Bedenkzeit oder per Sprachbefehl („A“, „B“, „weiter“)
+  // ---------------------------------------------------------------------------
+  const ABBR = [[/mg\/dl/gi, 'Milligramm pro Deziliter'], [/mmol\/l/gi, 'Millimol pro Liter'], [/\/min\b/g, ' pro Minute'], [/und\/oder/g, 'und oder'], [/\bv\. ?a\./g, 'vor allem'], [/\bi\. ?v\./g, 'intravenös'], [/\bi\. ?m\./g, 'intramuskulär'], [/\bs\. ?c\./g, 'subkutan'], [/\bi\. ?c\./g, 'intrakutan'], [/\bi\. ?a\./g, 'intraartikulär'],
+    [/≥/g, ' mindestens '], [/≤/g, ' höchstens '], [/</g, ' unter '], [/>/g, ' über '], [/×/g, ' mal '], [/÷/g, ' geteilt durch '], [/\s=\s/g, ' entspricht '], [/\s\+\s/g, ' plus '], [/\+(\d)/g, 'plus $1'], [/(\d)\+(\d)/g, '$1 plus $2'], [/(\d) ?min\b\.?/gi, '$1 Minuten'], [/(\d) ?Std\./g, '$1 Stunden'], [/\bz\. ?B\./g, 'zum Beispiel'], [/\bd\. ?h\./g, 'das heißt'], [/\bu\. ?a\./g, 'unter anderem'], [/\bggf\./g, 'gegebenenfalls'],
+    [/\bbzw\./g, 'beziehungsweise'], [/\bca\./g, 'circa'], [/\busw\./g, 'und so weiter'], [/\bevtl\./g, 'eventuell'], [/\binkl\./g, 'inklusive'],
+    [/\bmind\./g, 'mindestens'], [/\bmax\./g, 'maximal'], [/\bNr\./g, 'Nummer'], [/\bAbs\./g, 'Absatz'], [/\bvgl\./g, 'vergleiche'], [/\bs\. ?u\./g, 'siehe unten'],
+    [/\bi\. ?d\. ?R\./g, 'in der Regel'], [/\bo\. ?Ä\./g, 'oder Ähnliches'], [/§§/g, 'Paragrafen'], [/§/g, 'Paragraf'], [/(\d) ?°C/g, '$1 Grad Celsius'],
+    [/(\d) ?%/g, '$1 Prozent'], [/(\d) ?mmHg/g, '$1 Millimeter Quecksilbersäule'], [/(\d) ?ml\b/g, '$1 Milliliter'], [/(\d) ?mg\b/g, '$1 Milligramm'],
+    [/(\d) ?kg\b/g, '$1 Kilogramm'], [/(\d) ?cm\b/g, '$1 Zentimeter'], [/(\d) ?min\b/gi, '$1 Minuten'], [/(\d) ?[–-] ?(\d)/g, '$1 bis $2'], [/→/g, ', weiter zu '], [/–/g, ', '], [/\//g, ' oder ']];
+  const speakable = (t) => ABBR.reduce((s, [re, r]) => s.replace(re, r), t).replace(/\s+/g, ' ').replace(/ ,/g, ',').replace(/\.,/g, '.').trim();
+  function lessonSentences(html) {
+    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+    const out = [];
+    doc.querySelectorAll('h2, h3, h4, p, li, tr, figcaption, dt, dd').forEach((el) => {
+      if (el.closest('li, tr') && el.closest('li, tr') !== el) return; // verschachtelt: nur äußeres Element
+      if (el.tagName === 'P' && el.closest('li, td, th')) return;
+      let t = el.tagName === 'TR' ? [...el.children].map((c) => c.textContent.trim()).filter((c) => c && !/^[=+×÷→–-]$/.test(c)).map((c, k) => (k ? ', ' : '') + c).join('').replace(/^([^,]+), /, '$1: ') : el.textContent;
+      t = t.replace(/\s+/g, ' ').trim();
+      if (!t) return;
+      const head = /^H\d$/.test(el.tagName);
+      // in Sätze teilen, ohne an Abkürzungen zu trennen
+      const parts = head ? [t] : speakable(t).split(/(?<=[.!?:])\s+(?=[A-ZÄÖÜ0-9„])/);
+      parts.forEach((p) => p.trim() && out.push({ show: head ? t : p.trim(), say: head ? speakable(t) : p.trim(), head }));
+    });
+    return out;
+  }
+
+  let hoerWake = null;
+  async function hoerWakeLock(on) {
+    try {
+      if (on && !hoerWake && navigator.wakeLock) { hoerWake = await navigator.wakeLock.request('screen'); hoerWake.addEventListener('release', () => { hoerWake = null; }); }
+      if (!on && hoerWake) { const w = hoerWake; hoerWake = null; await w.release(); }
+    } catch (e) { /* nicht erlaubt oder nicht unterstützt */ }
+  }
+
+  function viewHoeren() {
+    const o = Object.assign({ lf: LF[0].id, lesson: 0, text: true, quiz: true, rate: 1, mode: 'tap' }, S.hoer || {});
+    if (!canListen && o.mode === 'voice') o.mode = 'tap';
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Hörmodus']])}
+      <h1>Hörmodus für unterwegs</h1>
+      <p class="lead">Kopfhörer rein, Lektion läuft: Die App liest Lernstoff und Kurzquiz-Fragen vor. Antworten kannst du per Antippen, per Sprache („A“, „B“, „weiter“) oder du lässt die Lösung nach einer Bedenkzeit einfach ansagen.</p>
+      ${!canSpeak ? '<div class="feedback bad"><strong>Dein Browser kann nicht vorlesen.</strong><p>Der Hörmodus braucht die Vorlesefunktion (z. B. in Chrome, Edge, Safari oder Firefox).</p></div>' : `
+      <section class="panel hoer-setup" id="hoer-setup">
+        <div class="kl-row">
+          <label>Lernfeld <select id="h-lf">${LF.map((lf) => `<option value="${lf.id}" ${lf.id === o.lf ? 'selected' : ''}>LF ${lf.nr}: ${esc(lf.short || lf.title)}</option>`).join('')}</select></label>
+          <label>Ab Lektion <select id="h-lesson"></select></label>
+        </div>
+        <div class="kl-row">
+          <label class="kl-lf"><input type="checkbox" id="h-text" ${o.text ? 'checked' : ''}> <span>Lektionstext vorlesen</span></label>
+          <label class="kl-lf"><input type="checkbox" id="h-quiz" ${o.quiz ? 'checked' : ''}> <span>Kurzquiz-Fragen stellen</span></label>
+          <label>Tempo <select id="h-rate">${[[0.85, 'langsam'], [1, 'normal'], [1.15, 'zügig'], [1.3, 'schnell']].map(([v, n]) => `<option value="${v}" ${+o.rate === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        </div>
+        <fieldset class="hoer-modes"><legend>Antworten auf Fragen</legend>
+          <label class="kl-lf"><input type="radio" name="h-mode" value="tap" ${o.mode === 'tap' ? 'checked' : ''}> <span><strong>Antippen</strong> – die App wartet, bis du A, B, C oder D tippst</span></label>
+          <label class="kl-lf"><input type="radio" name="h-mode" value="auto" ${o.mode === 'auto' ? 'checked' : ''}> <span><strong>Freihändig</strong> – 6 Sekunden Bedenkzeit, dann wird die Lösung angesagt</span></label>
+          ${canListen ? `<label class="kl-lf"><input type="radio" name="h-mode" value="voice" ${o.mode === 'voice' ? 'checked' : ''}> <span><strong>Per Sprache</strong> – sag „A“, „B“, „C“, „D“, „weiter“ oder „nochmal“</span></label>` : ''}
+        </fieldset>
+        <div class="hoer-privacy">
+          <strong>Datenschutz</strong>
+          <ul>
+            <li>${voiceIsLocal() ? 'Vorlesen: Die Stimme läuft direkt auf deinem Gerät, der Text verlässt es nicht.' : 'Vorlesen: Dein Browser nutzt eine Online-Stimme – der Text wird dafür an den Anbieter (z. B. Google) übertragen.'}</li>
+            ${canListen ? '<li>„Per Sprache“: Die Spracherkennung übernimmt dein Browser. Dafür wird deine Stimme je nach Gerät an dessen Anbieter (z. B. Google oder Apple) übertragen. Bei „Antippen“ und „Freihändig“ wird nie das Mikrofon benutzt.</li>' : ''}
+            <li>Die App speichert keine Aufnahmen. Tipp: Lass den Bildschirm an – auf vielen Handys stoppt das Vorlesen bei gesperrtem Bildschirm.</li>
+          </ul>
+        </div>
+        <button class="btn primary" id="h-start" type="button">${speakerIcon}Abspielen</button>
+      </section>
+      <section class="panel hoer-player" id="hoer-player" hidden></section>`}
+    `, 'hoeren');
+    if (!canSpeak) return;
+    const fillLessons = () => {
+      const lf = lfById.get($('#h-lf').value);
+      $('#h-lesson').innerHTML = lf.lessons.map((l, i) => `<option value="${i}" ${lf.id === o.lf && i === +o.lesson ? 'selected' : ''}>${i + 1}. ${esc(l.title)}</option>`).join('');
+    };
+    fillLessons();
+    $('#h-lf').addEventListener('change', fillLessons);
+    $('#h-start').addEventListener('click', () => {
+      Object.assign(o, { lf: $('#h-lf').value, lesson: +$('#h-lesson').value, text: $('#h-text').checked, quiz: $('#h-quiz').checked, rate: +$('#h-rate').value, mode: $('input[name="h-mode"]:checked').value });
+      if (!o.text && !o.quiz) { toast('Bitte Lektionstext oder Fragen auswählen.'); return; }
+      S.hoer = o; save();
+      hoerPlay(o);
+    });
+  }
+
+  function hoerPlay(o) {
+    const lf = lfById.get(o.lf);
+    const queue = [];
+    lf.lessons.slice(o.lesson).forEach((l) => {
+      queue.push({ kind: 'title', l, show: l.title, say: `Lektion ${l.idx + 1}: ${speakable(l.title)}` });
+      if (o.text) lessonSentences(l.content).forEach((s) => queue.push({ kind: 'text', l, ...s }));
+      if (o.quiz) l.check.forEach((q, qi) => queue.push({ kind: 'q', l, q, qi, n: l.check.length }));
+    });
+    queue.push({ kind: 'end', show: `Ende von Lernfeld ${lf.nr}.`, say: `Das war Lernfeld ${lf.nr}. Gut gemacht!` });
+    let i = 0; let playing = true; let tok = 0; let timer = null; let right = 0; let asked = 0;
+    const box = $('#hoer-player');
+    $('#hoer-setup').hidden = true; box.hidden = false;
+    const alive = () => box.isConnected;
+    cleanup = () => { tok++; clearTimeout(timer); hoerWakeLock(false); };
+    hoerWakeLock(true);
+
+    const say = (text, then) => {
+      const my = ++tok;
+      speakText(text, { rate: o.rate, onend: () => { if (my === tok && alive() && playing) then && then(); } });
+    };
+    const optText = (q, order) => order.map((oi, pos) => `${'ABCD'[pos]}: ${speakable(q.options[oi])}`).join('. ');
+
+    function draw(extra = '') {
+      const it = queue[i];
+      const pctDone = Math.round(i / (queue.length - 1) * 100);
+      box.innerHTML = `
+        <div class="hoer-top"><span class="eyebrow">LF ${lf.nr} · ${it.l ? esc(it.l.title) : 'Fertig'}</span><span class="muted small">${asked ? `${right} von ${asked} Fragen richtig` : ''}</span></div>
+        ${progressBar(pctDone, lf.color)}
+        <div class="hoer-now ${it.kind}" aria-live="polite">
+          ${it.kind === 'q' ? `<p class="eyebrow">Frage ${it.qi + 1} von ${it.n}</p><p class="hoer-q">${esc(it.q.q)}</p>
+            <div class="options">${it.order.map((oi, pos) => `<button class="option ${it.done ? (it.q.correct.includes(oi) ? 'correct' : it.sel === oi ? 'wrong' : '') : ''}" type="button" data-pos="${pos}" ${it.done ? 'disabled' : ''}><span class="key">${'ABCD'[pos]}</span><span>${esc(it.q.options[oi])}</span></button>`).join('')}</div>`
+            : `<p class="${it.head || it.kind === 'title' ? 'hoer-head' : 'hoer-text'}">${esc(it.show)}</p>`}
+          ${extra}
+        </div>
+        <div class="hoer-ctrl">
+          <button class="btn ghost" id="h-prev" type="button" aria-label="Zurück">${icon.arrowL}</button>
+          <button class="btn primary hoer-pp" id="h-pp" type="button">${playing ? 'Pause' : 'Weiter abspielen'}</button>
+          <button class="btn ghost" id="h-next" type="button" aria-label="Überspringen">${icon.arrowR}</button>
+        </div>
+        <div class="hoer-foot"><button class="btn ghost" id="h-stop" type="button">Einstellungen</button>${it.l ? `<a class="btn ghost" href="#/lf/${lf.id}/${it.l.id}">Lektion lesen</a>` : ''}</div>`;
+      $('#h-pp').addEventListener('click', () => { playing = !playing; if (playing) { hoerWakeLock(true); step(); } else { tok++; clearTimeout(timer); stopVoice(); draw(); } });
+      $('#h-prev').addEventListener('click', () => { jump(-1); });
+      $('#h-next').addEventListener('click', () => { jump(1); });
+      $('#h-stop').addEventListener('click', () => { tok++; clearTimeout(timer); stopVoice(); hoerWakeLock(false); viewHoeren(); });
+      $$('[data-pos]', box).forEach((b) => b.addEventListener('click', () => answer(+b.dataset.pos)));
+    }
+
+    function jump(d) {
+      tok++; clearTimeout(timer); stopVoice();
+      // beim Zurückspringen an den Anfang des vorigen Satzes; Fragen werden neu gestellt
+      i = Math.max(0, Math.min(queue.length - 1, i + d));
+      if (queue[i].kind === 'q') { queue[i].done = false; queue[i].sel = null; }
+      playing = true; step();
+    }
+
+    function advance() { if (i < queue.length - 1) { i++; step(); } }
+
+    function step() {
+      const it = queue[i];
+      if (it.kind === 'q') {
+        if (!it.order) it.order = shuffle(range(it.q.options.length));
+        it.done = false; it.sel = null;
+        draw();
+        say(`Frage ${it.qi + 1}. ${speakable(it.q.q)} ${optText(it.q, it.order)}.`, () => {
+          if (o.mode === 'auto') { draw('<p class="hoer-wait">Bedenkzeit …</p>'); timer = setTimeout(() => alive() && playing && answer(null), 6000); }
+          else if (o.mode === 'voice') listen(it);
+          else draw('<p class="hoer-wait">Tippe auf A, B, C oder D.</p>');
+        });
+        return;
+      }
+      draw();
+      if (it.kind === 'end') { say(it.say, () => { playing = false; hoerWakeLock(false); draw(); }); touchStreak(); save(); return; }
+      say(it.say, advance);
+    }
+
+    function answer(pos) {
+      const it = queue[i];
+      if (it.kind !== 'q' || it.done) return;
+      tok++; clearTimeout(timer); stopVoice();
+      it.done = true;
+      const corr = it.order.findIndex((oi) => it.q.correct.includes(oi));
+      const solution = `${'ABCD'[corr]}: ${speakable(it.q.options[it.order[corr]])}`;
+      let msg;
+      if (pos === null) { msg = `Die Lösung ist ${solution}.`; }
+      else {
+        it.sel = it.order[pos];
+        const ok = it.q.correct.includes(it.sel);
+        asked++; if (ok) right++;
+        recordAnswer(it.q, ok); save();
+        msg = ok ? 'Richtig!' : `Leider falsch. Richtig ist ${solution}.`;
+      }
+      const expl = it.q.explanation ? ` ${speakable(it.q.explanation)}` : '';
+      draw(`<div class="feedback ${pos === null ? '' : it.q.correct.includes(it.sel) ? 'ok' : 'bad'}"><strong>${esc(msg)}</strong>${it.q.explanation ? `<p>${esc(it.q.explanation)}</p>` : ''}</div>`);
+      playing = true;
+      say(msg + expl, advance);
+    }
+
+    function listen(it) {
+      const rec = new SpeechRec();
+      rec.lang = 'de-DE'; rec.interimResults = false; rec.maxAlternatives = 3;
+      activeRec = rec;
+      let handled = false;
+      draw(`<p class="hoer-wait">${micIcon}Ich höre zu … sag „A“, „B“, „C“, „D“, „weiter“ oder „nochmal“.</p>`);
+      rec.onresult = (e) => {
+        const alts = [...e.results[0]].map((a) => a.transcript.toLowerCase().trim());
+        const cmd = hoerCommand(alts, it.order.length);
+        if (cmd === null) return;
+        handled = true;
+        if (typeof cmd === 'number') answer(cmd);
+        else if (cmd === 'weiter') answer(null);
+        else if (cmd === 'nochmal') { it.done = false; step(); }
+        else if (cmd === 'stopp') { playing = false; draw(); }
+      };
+      rec.onend = () => {
+        if (activeRec === rec) activeRec = null;
+        if (!handled && alive() && playing && queue[i] === it && !it.done) draw('<p class="hoer-wait">Nicht verstanden – tippe auf eine Antwort oder auf „Weiter abspielen“.</p>');
+      };
+      try { rec.start(); } catch (e) { draw('<p class="hoer-wait">Mikrofon nicht verfügbar – tippe auf A, B, C oder D.</p>'); }
+    }
+
+    step();
+  }
+
+  // Gesprochenes Wort in Befehl übersetzen: 0–3 für A–D oder 'weiter' / 'nochmal' / 'stopp'
+  function hoerCommand(alts, n) {
+    const letters = [/^(a|ah|aa|anton|antwort a)$/, /^(b|be|bee|berta|antwort b)$/, /^(c|ce|cee|zeh|tse|cäsar|antwort c)$/, /^(d|de|dee|deh|dora|antwort d)$/];
+    for (const raw of alts) {
+      const t = raw.replace(/[.,!?]/g, '').replace(/^(ich nehme|ich sage|ich glaube|antwort ist) /, '').trim();
+      const li = letters.findIndex((re, k) => k < n && re.test(t));
+      if (li >= 0) return li;
+      if (/^(weiter|nächste|überspringen|lösung|weiß nicht|keine ahnung)/.test(t)) return 'weiter';
+      if (/^(nochmal|noch mal|wiederholen|wiederhole|bitte nochmal)/.test(t)) return 'nochmal';
+      if (/^(stopp?|pause|halt|anhalten)/.test(t)) return 'stopp';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -4391,6 +4617,7 @@
     [/^#\/suchbild$/, viewSuchHome],
     [/^#\/formulare$/, viewFormHome],
     [/^#\/telefon$/, viewTelHome],
+    [/^#\/hoeren$/, viewHoeren],
     [/^#\/klasse$/, () => viewKlasse('neu')],
     [/^#\/klasse\/auswertung$/, () => viewKlasse('auswertung')],
     [/^#\/klasse\/test\/([\w-]+)$/, viewKlasseTest],

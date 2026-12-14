@@ -953,3 +953,31 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .kl-table td:nth-child(3) { min-width: 120px; }
 .kl-qs { display: grid; gap: 10px; padding-left: 20px; }
 #kl-result h3 { margin: 18px 0 8px; }
+
+/* Hörmodus */
+.hoer-setup { display: grid; gap: 14px; }
+.hoer-setup .kl-row > label:not(.kl-lf) { display: grid; gap: 6px; font-weight: 600; flex: 1 1 220px; }
+.hoer-setup select { font: inherit; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.hoer-modes { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 0; display: grid; gap: 8px; }
+.hoer-modes legend { font-weight: 600; padding: 0 6px; }
+.hoer-modes .kl-lf { align-items: flex-start; }
+.hoer-modes .kl-lf input { margin-top: 3px; flex: none; }
+.hoer-privacy { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; font-size: .9rem; }
+.hoer-privacy ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.hoer-setup > .btn, .hoer-ctrl .btn { display: inline-flex; align-items: center; gap: 8px; justify-self: start; }
+.hoer-setup > .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.hoer-player { display: grid; gap: 14px; }
+.hoer-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hoer-now { min-height: 180px; display: grid; align-content: center; gap: 10px; }
+.hoer-head { font-size: 1.5rem; font-weight: 700; margin: 0; }
+.hoer-text { font-size: 1.3rem; line-height: 1.55; margin: 0; }
+.hoer-q { font-size: 1.2rem; font-weight: 600; margin: 0; }
+.hoer-wait { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 0; }
+.hoer-wait svg { width: 20px; height: 20px; fill: none; stroke: var(--primary); stroke-width: 2; animation: hoer-pulse 1.2s ease-in-out infinite; }
+@keyframes hoer-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .hoer-wait svg { animation: none; } }
+.hoer-ctrl { display: flex; justify-content: center; gap: 12px; }
+.hoer-ctrl .btn { min-height: 56px; min-width: 56px; justify-content: center; }
+.hoer-pp { min-width: 200px !important; font-size: 1.1rem; }
+.hoer-foot { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.hoer-setup[hidden], .hoer-player[hidden] { display: none; }
