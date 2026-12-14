@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -232,6 +232,7 @@
         <a class="quick-card" href="#/pruefung"><span class="qi" style="--c:#0f766e">${icon.flag}</span><span><strong>Prüfungssimulation</strong><small>3 Prüfungsbereiche mit Gesamtnote wie bei der Kammer</small></span></a>
         <a class="quick-card" href="#/karten"><span class="qi" style="--c:#7c3aed">${icon.cards}</span><span><strong>Karteikarten</strong><small>Wiederholen mit dem Lernkartei-Prinzip</small></span></a>
         <a class="quick-card" href="#/faelle"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Fallaufgaben</strong><small>Patientenfälle vom Empfang bis zur Abrechnung</small></span></a>
+        <a class="quick-card" href="#/praxistag"><span class="qi" style="--c:#be123c">${icon.flame}</span><span><strong>Praxistag-Simulator</strong><small>Notfall, Telefon, Tresen: Wer zuerst? Was tun?</small></span></a>
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
@@ -2093,6 +2094,7 @@
           </ol>
           <div class="hero-actions">
             <button class="btn primary" id="praxis-random" type="button">${icon.clock}Zufällige Aufgabe üben</button>
+            <a class="btn" href="#/praxistag">${icon.flame}Praxistag simulieren</a>
             <a class="btn" href="#/pruefergespraech">${canListen ? micIcon : icon.quiz}Prüfergespräch üben</a>
           </div>
         </section>
@@ -2368,6 +2370,198 @@
       $('#again').addEventListener('click', start);
       window.scrollTo(0, 0);
     }
+    intro();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Praxistag-Simulator: Ersteinschätzung und Entscheidungen am Empfang
+  // ---------------------------------------------------------------------------
+  const TAG = window.MFA_PRAXISTAG || [];
+  const TAG_CH = {
+    tel: ['Telefon', '#0369a1', '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'],
+    empfang: ['Empfang', '#0f766e', '<circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>'],
+    wartezimmer: ['Wartezimmer', '#b45309', '<path d="M6 19v-5h12v5M6 14V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6M4 19h16"/>'],
+    team: ['Team', '#7c3aed', '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M15 20a4.5 4.5 0 0 1 6.5-4"/>'],
+    post: ['Posteingang', '#475569', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>']
+  };
+  const TAG_PRIO = { 1: 'akut', 2: 'dringend', 3: 'Routine' };
+  const chIcon = (ch) => `<svg class="tag-ch-ic" viewBox="0 0 24 24" aria-hidden="true">${TAG_CH[ch][2]}</svg>`;
+  const clockStr = (min) => `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
+  const clamp = (v) => Math.max(0, Math.min(100, v));
+
+  function tagShift() {
+    const by = (p) => shuffle(TAG.filter((x) => x.prio === p));
+    const p1 = by(1); const p2 = by(2); const p3 = by(3);
+    // drei Wellen mit gemischter Dringlichkeit: eine davon ohne akuten Fall
+    const waves = [[p1[0], p2[0], p3[0]], [p2[1], p2[2], p3[1]], [p1[1], p2[3], p3[2]]];
+    return shuffle(waves.slice(0, 2)).concat([waves[2]]).map((w) => shuffle(w.filter(Boolean)));
+  }
+
+  function viewPraxistag() {
+    let waves, wi, open, log, meters, clock, cur, picked, triage;
+    const reset = () => {
+      waves = tagShift(); wi = 0; open = waves[0].slice(); log = []; triage = { ok: 0, n: 0 };
+      meters = { s: 70, k: 70, a: 70 }; clock = 8 * 60; cur = null; picked = null;
+    };
+    const total = () => waves.reduce((n, w) => n + w.length, 0);
+    const meterHtml = () => `<div class="tag-meters" aria-label="Zwischenstand">
+      ${[['s', 'Sicherheit'], ['k', 'Zufriedenheit'], ['a', 'Praxisablauf']].map(([key, label]) => `
+        <div class="tag-meter"><span>${label}</span>${progressBar(meters[key], rateColor(meters[key]))}</div>`).join('')}
+      <div class="tag-clock">${icon.clock}<strong>${clockStr(clock)}</strong></div>
+    </div>`;
+    const head = (sub) => `
+      ${crumbs([['#/praxistag', 'Praxistag'], [null, sub]])}
+      <div class="quiz-top"><span class="eyebrow">Praxistag · Welle ${wi + 1} von ${waves.length}</span><span class="muted">${log.length} von ${total()} erledigt</span></div>
+      ${progressBar(pct(log.length, total()), '#0f766e')}
+      ${meterHtml()}`;
+
+    function intro() {
+      const st = S.tag;
+      render(`
+        ${crumbs([['#/', 'Übersicht'], [null, 'Praxistag']])}
+        <section class="hero">
+          <span class="eyebrow">Simulation</span>
+          <h1>Praxistag am Empfang</h1>
+          <p class="lead">Es ist 8 Uhr, die Praxis öffnet. Telefon, Tresen, Wartezimmer und Team melden sich gleichzeitig. Du entscheidest, <strong>wen du zuerst drannimmst</strong> und <strong>was du tust</strong> – wie im Praxisalltag und in der praktischen Prüfung.</p>
+          <ul class="tag-rules">
+            <li><strong>3 Wellen</strong> mit je 3 Situationen – darunter Notfälle, dringende Fälle und Routine.</li>
+            <li><strong>Ersteinschätzung:</strong> Wer zuerst? Lebensbedrohliches geht immer vor.</li>
+            <li><strong>Drei Anzeigen:</strong> Patientensicherheit, Zufriedenheit und Praxisablauf. Jede Entscheidung kostet auch Zeit.</li>
+          </ul>
+          ${st ? `<p class="muted">Bisher ${st.rounds} Schicht${st.rounds === 1 ? '' : 'en'} · beste: ${st.best} Punkte · letzte: ${st.last} Punkte</p>` : ''}
+          <div class="hero-actions"><button class="btn primary" id="tag-start" type="button">${icon.arrowR}Schicht beginnen</button></div>
+        </section>
+      `, 'praxis');
+      $('#tag-start').addEventListener('click', () => { reset(); board(); });
+    }
+
+    function board() {
+      render(`
+        ${head('Wer zuerst?')}
+        <section class="panel">
+          <h2 class="tag-h">${wi === 0 && open.length === 3 ? 'Die Praxis öffnet.' : open.length === 3 ? 'Neue Situationen kommen herein.' : 'Was ist noch offen?'} Wen nimmst du zuerst dran?</h2>
+          <div class="tag-board">
+            ${open.map((x, i) => `<button class="tag-card" type="button" data-pick="${i}" style="--c:${TAG_CH[x.ch][1]}">
+              <span class="tag-ch">${chIcon(x.ch)}${TAG_CH[x.ch][0]}</span>
+              <span class="tag-teaser">${esc(x.teaser)}</span>
+            </button>`).join('')}
+          </div>
+        </section>
+      `, 'praxis');
+      $$('[data-pick]', view).forEach((b) => b.addEventListener('click', () => {
+        const x = open[+b.dataset.pick];
+        const top = Math.min(...open.map((o) => o.prio));
+        picked = null;
+        if (open.length > 1) {
+          triage.n++;
+          if (x.prio === top) triage.ok++;
+          else {
+            const skipped = open.find((o) => o.prio === top);
+            picked = skipped;
+            meters.s = clamp(meters.s - 8 * (x.prio - top));
+          }
+        }
+        open = open.filter((o) => o !== x);
+        cur = x;
+        situation();
+      }));
+      $('.tag-card')?.focus();
+    }
+
+    function situation() {
+      const x = cur;
+      const opts = shuffle(x.options.map((o, i) => ({ ...o, i })));
+      render(`
+        ${head(x.title)}
+        ${picked ? `<div class="tag-warn">${icon.x}<span>Ersteinschätzung: <strong>„${esc(picked.teaser)}“</strong> wäre dringlicher gewesen (${TAG_PRIO[picked.prio]}). Das kostet Patientensicherheit.</span></div>` : ''}
+        <section class="panel tag-sit" style="--c:${TAG_CH[x.ch][1]}">
+          <span class="tag-ch">${chIcon(x.ch)}${TAG_CH[x.ch][0]} · ${clockStr(clock)} Uhr</span>
+          <h2>${esc(x.title)}</h2>
+          <p class="tag-text">${esc(x.text)}</p>
+          <p class="muted small">Was tust du?</p>
+          <div class="options">
+            ${opts.map((o, k) => `<button class="option" type="button" data-o="${o.i}"><span class="key">${'ABC'[k]}</span><span>${esc(o.t)}</span></button>`).join('')}
+          </div>
+        </section>
+      `, 'praxis');
+      $$('[data-o]', view).forEach((b) => b.addEventListener('click', () => decide(x.options[+b.dataset.o], opts)));
+    }
+
+    function decide(o, opts) {
+      const x = cur;
+      meters.s = clamp(meters.s + o.s); meters.k = clamp(meters.k + o.k); meters.a = clamp(meters.a + o.a);
+      clock += o.min + 2;
+      log.push({ x, o, late: picked });
+      const best = x.options.find((p) => p.best);
+      const delta = (v, label) => v ? `<span class="tag-d ${v > 0 ? 'up' : 'down'}">${label} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>` : '';
+      $$('[data-o]', view).forEach((b) => {
+        const p = x.options[+b.dataset.o];
+        b.disabled = true;
+        if (p.best) b.classList.add('correct');
+        else if (p === o) b.classList.add('wrong');
+      });
+      $('.tag-sit .options').insertAdjacentHTML('afterend', `
+        <div class="feedback ${o.best ? 'ok' : 'bad'}" role="status">
+          <strong>${o.best ? 'Gute Entscheidung.' : 'Nicht die beste Entscheidung.'}</strong>
+          <p>${esc(o.fb)}</p>
+          ${o.best ? '' : `<p class="small"><strong>Besser:</strong> ${esc(best.t)}</p>`}
+          <p class="tag-deltas">${delta(o.s, 'Sicherheit')}${delta(o.k, 'Zufriedenheit')}${delta(o.a, 'Ablauf')}<span class="tag-d">${icon.clock}${o.min + 2} Min.</span></p>
+          <a class="small" href="#/lf/lf${pad2(x.lf)}">Zum Lernfeld ${x.lf}</a>
+        </div>
+        <div class="quiz-actions"><button class="btn primary" id="tag-next" type="button">${open.length ? 'Nächste Situation' : wi < waves.length - 1 ? 'Nächste Welle' : 'Schichtbericht'}${icon.arrowR}</button></div>`);
+      const next = $('#tag-next');
+      next.focus();
+      next.addEventListener('click', () => {
+        // Hinweis bleibt nur für die direkt folgende Ansicht
+        if (open.length) { board(); return; }
+        if (wi < waves.length - 1) { wi++; open = waves[wi].slice(); clock += 5; board(); return; }
+        report();
+      });
+    }
+
+    function report() {
+      const n = log.length;
+      const bestN = log.filter((l) => l.o.best).length;
+      const tri = triage.n ? triage.ok / triage.n : 1;
+      const avg = (meters.s + meters.k + meters.a) / 3;
+      const score = Math.round((bestN / n) * 60 + tri * 25 + (avg / 100) * 15);
+      const prev = S.tag || { best: 0, rounds: 0 };
+      S.tag = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      touchStreak(); save();
+      const g = grade(score);
+      const verdict = meters.s < 40 ? 'Die Patientensicherheit hat heute gelitten – schau dir die Notfälle noch einmal an.'
+        : score >= 85 ? 'Souverän: Du hast den Überblick behalten und sicher entschieden.'
+          : score >= 65 ? 'Ein solider Tag mit einigen Stolpersteinen.' : 'Ein anstrengender Tag – mit Übung wird das ruhiger.';
+      render(`
+        ${crumbs([['#/praxistag', 'Praxistag'], [null, 'Schichtbericht']])}
+        <section class="panel tag-report">
+          <span class="eyebrow">Schichtbericht · 8:00 bis ${clockStr(clock)} Uhr</span>
+          <h1>${score} Punkte · Note ${g.note}</h1>
+          <p class="lead">${verdict}</p>
+          <ul class="tag-sum">
+            <li><strong>${bestN} von ${n}</strong> Entscheidungen optimal</li>
+            <li><strong>${triage.ok} von ${triage.n}</strong> Ersteinschätzungen richtig</li>
+          </ul>
+          ${meterHtml()}
+          <div class="hero-actions"><button class="btn primary" id="tag-again" type="button">Neue Schicht</button><a class="btn" href="#/">Zur Übersicht</a></div>
+        </section>
+        <section class="review">
+          <h2>Deine Entscheidungen</h2>
+          ${log.map((l) => {
+            const best = l.x.options.find((p) => p.best);
+            return `<details class="review-item ${l.o.best && !l.late ? 'ok' : 'bad'}">
+              <summary><span class="mark">${l.o.best ? icon.check : icon.x}</span><span>${esc(l.x.title)} <em class="muted">(${TAG_CH[l.x.ch][0]}, ${TAG_PRIO[l.x.prio]})</em>${l.late ? ' <em class="muted">– vorgezogen, obwohl Dringenderes wartete</em>' : ''}</span></summary>
+              <p class="small">${esc(l.x.text)}</p>
+              ${l.o.best ? '' : `<p class="small"><strong>Deine Wahl:</strong> ${esc(l.o.t)}</p>`}
+              <p class="small"><strong>Beste Entscheidung:</strong> ${esc(best.t)}</p>
+              <p class="expl">${esc(best.fb)}</p>
+            </details>`;
+          }).join('')}
+        </section>
+      `, 'praxis');
+      $('#tag-again').addEventListener('click', () => { reset(); board(); });
+    }
+
     intro();
   }
 
@@ -3135,6 +3329,7 @@
     [/^#\/faelle\/([\w-]+)$/, viewFall],
     [/^#\/praxis$/, viewPraxisHome],
     [/^#\/pruefergespraech$/, viewOral],
+    [/^#\/praxistag$/, viewPraxistag],
     [/^#\/praxis\/([\w-]+)$/, viewPraxis],
     [/^#\/rechnen$/, viewCalcHome],
     [/^#\/rechnen\/([\w-]+)$/, viewCalcRun],
