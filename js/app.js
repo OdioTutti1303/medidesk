@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -1804,6 +1804,151 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Sprechen und Zuhören für das Fachgespräch
+  // Spracherkennung (Web Speech API) und Vorlesen (speechSynthesis) stellt der Browser bereit.
+  // ---------------------------------------------------------------------------
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canListen = !!SpeechRec;
+  const canSpeak = 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+  const micIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  const speakerIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+  let activeRec = null;
+
+  function stopVoice() {
+    if (activeRec) { const r = activeRec; activeRec = null; r.onend = null; r.onresult = null; try { r.abort(); } catch (e) { /* schon beendet */ } }
+    if (canSpeak) window.speechSynthesis.cancel();
+  }
+  function speakText(text) {
+    if (!canSpeak) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'de-DE';
+    const voice = window.speechSynthesis.getVoices().find((v) => /^de(-|_|$)/i.test(v.lang));
+    if (voice) u.voice = voice;
+    u.rate = 1;
+    window.speechSynthesis.speak(u);
+  }
+
+  // Eingabefeld mit Mikrofon-Knopf; onChange bekommt den aktuellen Text
+  function speakBoxHtml(value) {
+    return `<div class="speak-box">
+      ${canListen ? `<button class="btn mic-btn" id="mic" type="button" aria-pressed="false">${micIcon}<span>Antwort sprechen</span></button>` : ''}
+      <label class="sr-only" for="oral-ans">Deine Antwort</label>
+      <textarea id="oral-ans" class="frei-text" rows="4" placeholder="${canListen ? 'Tippe auf „Antwort sprechen“ und antworte laut – oder tippe deine Antwort.' : 'Antworte laut und tippe hier deine Stichpunkte (Spracheingabe wird von diesem Browser nicht unterstützt).'}">${esc(value || '')}</textarea>
+      ${canListen ? '<p class="muted small">Die Spracherkennung übernimmt dein Browser. Je nach Gerät wird die Aufnahme dafür an dessen Anbieter (z. B. Google oder Apple) übertragen. Die App selbst speichert keine Aufnahmen.</p>' : ''}
+    </div>`;
+  }
+  function bindSpeakBox(onChange) {
+    const ta = $('#oral-ans');
+    const btn = $('#mic');
+    if (!ta) return;
+    ta.addEventListener('input', () => onChange(ta.value));
+    if (!btn) return;
+    const setRec = (on) => {
+      btn.classList.toggle('rec', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.querySelector('span').textContent = on ? 'Aufnahme beenden' : 'Antwort sprechen';
+    };
+    btn.addEventListener('click', () => {
+      if (activeRec) { activeRec.stop(); return; }
+      if (canSpeak) window.speechSynthesis.cancel();
+      const rec = new SpeechRec();
+      rec.lang = 'de-DE';
+      rec.continuous = true;
+      rec.interimResults = true;
+      const base = ta.value.trim() ? ta.value.trim() + ' ' : '';
+      let finalText = '';
+      rec.onresult = (e) => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) finalText += r[0].transcript.trim() + ' ';
+          else interim += r[0].transcript;
+        }
+        ta.value = base + finalText + interim;
+        onChange(ta.value);
+      };
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Mikrofon nicht freigegeben – bitte im Browser erlauben oder die Antwort tippen.');
+        else if (e.error === 'no-speech') toast('Nichts gehört – bitte nochmal versuchen.');
+        else if (e.error === 'network') toast('Spracherkennung braucht eine Internetverbindung.');
+      };
+      rec.onend = () => { if (activeRec === rec) activeRec = null; setRec(false); ta.value = ta.value.trim(); onChange(ta.value); };
+      try { rec.start(); activeRec = rec; setRec(true); } catch (err) { toast('Spracheingabe konnte nicht starten.'); }
+    });
+  }
+
+  // Kernpunkte der Musterantwort und deren Abdeckung durch die eigene Antwort
+  const ORAL_STOP = new Set('aber alle allem allen auch dann dass denn dies diese diesem dieser doch eine einem einen einer eines etwa hier immer jede jeder jedes kann können mehr muss müssen nach nicht noch oder ohne sein sich sind soll sollte sollen über unter wenn werden wird wurde zum zur bzw dabei damit dafür darf erst ganz gibt haben ihre ihren kein keine mit sehr sowie also schon weil zwischen beim bei vom von aus durch gegen ggf z. b usw sowie sodass meist oft vor zu ein der die das den dem des und ist im in an am auf für es sie er wir ihr man so wie was'.split(' '));
+  const normWord = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  const oralWords = (s) => normWord(s).split(/[^a-z0-9]+/).filter((w) => (w.length >= 4 || /^\d+$/.test(w)) && !ORAL_STOP.has(w));
+  function keyPoints(answer) {
+    return answer.replace(/\b(bzw|ca|ggf|evtl|inkl|max|min|Nr|Dr|z\. ?B|u\. ?a|d\. ?h|o\. ?ä)\./g, (m) => m.replace(/\./g, '')).split(/[.;]\s+|,\s+|\s*→\s*|\s+–\s+|:\s+|\s*\(\s*|\)\s*/)
+      .map((t) => t.trim().replace(/[.)]+$/, ''))
+      .filter((t) => oralWords(t).length)
+      .map((t) => ({ text: t, words: [...new Set(oralWords(t))] }));
+  }
+  function oralCoverage(answer, given) {
+    const pts = keyPoints(answer);
+    const g = normWord(given || '');
+    const tokens = oralWords(given || '');
+    const hit = (w) => (/^\d+$/.test(w) ? tokens.includes(w) : tokens.some((t) => t.slice(0, 5) === w.slice(0, 5)) || g.includes(w.slice(0, Math.min(w.length, 6))));
+    pts.forEach((p) => { const n = p.words.filter(hit).length; p.ok = n / p.words.length >= 0.5; });
+    const ratio = pts.length ? pts.filter((p) => p.ok).length / pts.length : 0;
+    return { pts, ratio, suggest: ratio >= 0.7 ? 'yes' : ratio >= 0.35 ? 'part' : 'no' };
+  }
+  function coverageHtml(cov) {
+    return `<div class="oral-cov">
+      <p class="eyebrow">Kernpunkte der Musterantwort – in deiner Antwort gefunden?</p>
+      <ul>${cov.pts.map((p) => `<li class="${p.ok ? 'ok' : 'miss'}">${p.ok ? icon.check : icon.x}<span>${esc(p.text)}</span></li>`).join('')}</ul>
+      <p class="muted small">Automatischer Vorschlag anhand von Stichwörtern (${Math.round(cov.ratio * 100)} % der Kernpunkte). Andere Formulierungen erkennt die App nicht immer – entscheide selbst.</p>
+    </div>`;
+  }
+  function voiceToggleHtml() {
+    if (!canSpeak) return '';
+    return `<label class="voice-toggle"><input type="checkbox" id="voice-auto" ${S.voice ? 'checked' : ''}> Fragen automatisch vorlesen</label>`;
+  }
+  function bindVoiceToggle(questionText) {
+    $('#voice-auto')?.addEventListener('change', (e) => { S.voice = e.target.checked; save(); if (S.voice) speakText(questionText); else window.speechSynthesis.cancel(); });
+    $('#read-q')?.addEventListener('click', () => speakText(questionText));
+  }
+
+  // Ein Schritt im Fachgespräch: Frage, Antwort (gesprochen/getippt), Musterantwort, Selbstbewertung
+  function oralStepHtml({ eyebrow, bar, q, a, given, shown }) {
+    const cov = shown && (given || '').trim() ? oralCoverage(a, given) : null;
+    const sug = (r) => (cov && cov.suggest === r ? ' suggest' : '');
+    return `<section class="panel praxis-talk">
+      <div class="oral-head"><p class="eyebrow">${eyebrow}</p>${voiceToggleHtml()}</div>
+      ${bar}
+      <h2 class="oral-q"><span>${esc(q)}</span>${canSpeak ? `<button class="read-q" id="read-q" type="button" aria-label="Frage vorlesen" title="Frage vorlesen">${speakerIcon}</button>` : ''}</h2>
+      ${shown
+        ? `${(given || '').trim() ? `<div class="oral-given"><p class="eyebrow">Deine Antwort</p><p>${esc(given)}</p></div>` : ''}
+           <div class="feedback ok"><strong>Musterantwort</strong><p>${esc(a)}</p></div>
+           ${cov ? coverageHtml(cov) : ''}
+           <p class="muted">Wie gut war deine Antwort?${cov ? ' Der Vorschlag der App ist markiert.' : ''}</p>
+           <div class="praxis-rate">
+             <button class="btn${sug('yes')}" data-r="yes" type="button">${icon.check}Gewusst</button>
+             <button class="btn${sug('part')}" data-r="part" type="button">Teilweise</button>
+             <button class="btn${sug('no')}" data-r="no" type="button">${icon.x}Nicht gewusst</button>
+           </div>`
+        : `<p class="muted">Antworte laut und vollständig – so, als säßen die Prüfer vor dir. Dann deck die Musterantwort auf.</p>
+           ${speakBoxHtml(given)}
+           <button class="btn primary" id="reveal" type="button">Musterantwort zeigen</button>`}
+    </section>`;
+  }
+  function bindOralStep({ q, shown, onAnswer, onReveal, onRate }) {
+    bindVoiceToggle(q);
+    if (!shown) {
+      bindSpeakBox(onAnswer);
+      $('#reveal').addEventListener('click', () => { stopVoice(); onReveal(); });
+      if (S.voice) speakText(q);
+    } else {
+      $$('[data-r]', view).forEach((b) => b.addEventListener('click', () => { stopVoice(); onRate(b.dataset.r); }));
+      ($('.praxis-rate .suggest') || $('[data-r="yes"]'))?.focus();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Praktische Prüfung: Aufgabe durchspielen, Selbstcheck, Fachgespräch
   // ---------------------------------------------------------------------------
   const PRAXIS = (window.MFA_PRAXIS || []).map((a) => {
@@ -1837,9 +1982,12 @@
             <li><strong>Situation lesen</strong> und den Auftrag verstehen.</li>
             <li><strong>Aufgabe durchspielen</strong> – laut sprechen, am besten mit echtem Material oder einer Übungspartnerin als Patientin. Die Uhr läuft mit.</li>
             <li><strong>Selbstcheck</strong>: Hake ehrlich ab, was du getan und gesagt hast. Punkte mit <span class="pill bad">wichtig</span> sind besonders prüfungsrelevant.</li>
-            <li><strong>Fachgespräch</strong>: Antworte laut, decke dann die Musterantwort auf und bewerte dich.</li>
+            <li><strong>Fachgespräch</strong>: Antworte laut – ${canListen ? 'die App schreibt mit und zeigt dir, welche Kernpunkte der Musterantwort du genannt hast' : 'tippe Stichpunkte mit und vergleiche sie mit den Kernpunkten der Musterantwort'}. Dann bewertest du dich.</li>
           </ol>
-          <button class="btn primary" id="praxis-random" type="button">${icon.clock}Zufällige Aufgabe üben</button>
+          <div class="hero-actions">
+            <button class="btn primary" id="praxis-random" type="button">${icon.clock}Zufällige Aufgabe üben</button>
+            <a class="btn" href="#/pruefergespraech">${canListen ? micIcon : icon.quiz}Prüfergespräch üben</a>
+          </div>
         </section>
       </div>
       <h2 class="section-title">Prüfungsaufgaben</h2>
@@ -1869,8 +2017,8 @@
     if (!a) return notFound();
     const crumbItems = [['#/praxis', 'Praktische Prüfung'], [null, a.title]];
     const RATE = { yes: 1, part: 0.5, no: 0 };
-    let ticked, rated, qIdx, shown, t0, elapsed, timer;
-    const reset = () => { ticked = new Set(); rated = []; qIdx = 0; shown = false; t0 = 0; elapsed = 0; };
+    let ticked, rated, qIdx, shown, t0, elapsed, timer, answers;
+    const reset = () => { ticked = new Set(); rated = []; qIdx = 0; shown = false; t0 = 0; elapsed = 0; answers = []; };
     const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
     reset();
     cleanup = stopTimer;
@@ -1972,29 +2120,14 @@
       render(`
         ${crumbs(crumbItems)}
         ${steps(3)}
-        <section class="panel praxis-talk">
-          <p class="eyebrow">Fachgespräch · Frage ${qIdx + 1} von ${a.gespraech.length}</p>
-          ${progressBar(pct(qIdx, a.gespraech.length), a.color)}
-          <h2>${esc(g.q)}</h2>
-          ${shown
-            ? `<div class="feedback ok"><strong>Musterantwort</strong><p>${esc(g.a)}</p></div>
-               <p class="muted">Wie gut war deine Antwort?</p>
-               <div class="praxis-rate">
-                 <button class="btn" data-r="yes" type="button">${icon.check}Gewusst</button>
-                 <button class="btn" data-r="part" type="button">Teilweise</button>
-                 <button class="btn" data-r="no" type="button">${icon.x}Nicht gewusst</button>
-               </div>`
-            : `<p class="muted">Antworte laut und vollständig – so, als säßen die Prüfer vor dir. Dann deck die Musterantwort auf.</p>
-               <button class="btn primary" id="reveal" type="button">Musterantwort zeigen</button>`}
-        </section>
+        ${oralStepHtml({ eyebrow: `Fachgespräch · Frage ${qIdx + 1} von ${a.gespraech.length}`, bar: progressBar(pct(qIdx, a.gespraech.length), a.color), q: g.q, a: g.a, given: answers[qIdx], shown })}
       `, 'praxis');
-      $('#reveal')?.addEventListener('click', () => { shown = true; talk(talkOnly); $('[data-r="yes"]')?.focus(); });
-      $$('[data-r]', view).forEach((b) => b.addEventListener('click', () => {
-        rated[qIdx] = b.dataset.r;
-        shown = false;
-        if (qIdx < a.gespraech.length - 1) { qIdx++; talk(talkOnly); } else result();
-      }));
-      if (!shown) $('#reveal').focus();
+      bindOralStep({
+        q: g.q, shown,
+        onAnswer: (v) => { answers[qIdx] = v; },
+        onReveal: () => { shown = true; talk(talkOnly); },
+        onRate: (r) => { rated[qIdx] = r; shown = false; if (qIdx < a.gespraech.length - 1) { qIdx++; talk(talkOnly); window.scrollTo(0, 0); } else result(); }
+      });
     }
 
     function result() {
@@ -2034,6 +2167,7 @@
         <div class="review">
           ${a.gespraech.map((g, i) => `<details class="review-item ${rated[i] === 'yes' ? 'ok' : 'bad'}" ${rated[i] === 'yes' ? '' : 'open'}>
             <summary><span class="mark">${rated[i] === 'yes' ? icon.check : icon.x}</span><span>${esc(g.q)} <em class="muted">(${{ yes: 'gewusst', part: 'teilweise', no: 'nicht gewusst' }[rated[i]]})</em></span></summary>
+            ${answers[i] ? `<p class="small"><strong>Deine Antwort:</strong> ${esc(answers[i])}</p>` : ''}
             <p class="expl">${esc(g.a)}</p>
           </details>`).join('')}
         </div>
@@ -2045,6 +2179,88 @@
       window.scrollTo(0, 0);
     }
 
+    intro();
+  }
+
+  // Prüfergespräch: gemischte Fachgesprächsfragen aus allen Prüfungsaufgaben
+  const ORAL_SIZE = 6;
+  function viewOral() {
+    const pool = PRAXIS.flatMap((a) => a.gespraech.map((g) => ({ ...g, task: a })));
+    const RATE = { yes: 1, part: 0.5, no: 0 };
+    const crumbItems = [['#/praxis', 'Praktische Prüfung'], [null, 'Prüfergespräch']];
+    let qs; let idx; let shown; let answers; let rated;
+
+    function intro() {
+      const st = S.oral;
+      render(`
+        ${crumbs(crumbItems)}
+        <h1>Prüfergespräch</h1>
+        <p class="lead">${ORAL_SIZE} gemischte Fragen aus dem Fachgespräch aller ${PRAXIS.length} Prüfungsaufgaben. Antworte laut wie in der Prüfung – ${canListen ? 'die App schreibt mit und' : 'tippe Stichpunkte, dann'} vergleicht deine Antwort mit den Kernpunkten der Musterantwort.</p>
+        <div class="panel oral-intro">
+          <ul class="checklist">
+            ${canSpeak ? `<li>${icon.check}Die Prüferin liest dir jede Frage vor (abschaltbar).</li>` : ''}
+            <li>${icon.check}${canListen ? 'Tippe auf „Antwort sprechen“, antworte frei und beende die Aufnahme.' : 'Dieser Browser unterstützt keine Spracheingabe – du kannst deine Antwort tippen. Spracheingabe gibt es z. B. in Chrome, Edge und Safari.'}</li>
+            <li>${icon.check}Danach siehst du, welche Kernpunkte der Musterantwort du genannt hast, und bewertest dich.</li>
+          </ul>
+          ${voiceToggleHtml()}
+          <div class="hero-actions"><button class="btn primary" id="oral-start" type="button">${canListen ? micIcon : icon.quiz}Gespräch beginnen</button></div>
+          ${st ? `<p class="muted small">Bisher: bestes Ergebnis ${st.best} %, zuletzt ${st.last} % (${st.rounds} Gespräch${st.rounds === 1 ? '' : 'e'}).</p>` : ''}
+        </div>
+      `, 'praxis');
+      $('#voice-auto')?.addEventListener('change', (e) => { S.voice = e.target.checked; save(); });
+      $('#oral-start').addEventListener('click', start);
+    }
+    function start() {
+      qs = shuffle(pool).slice(0, ORAL_SIZE);
+      idx = 0; shown = false; answers = []; rated = [];
+      ask();
+    }
+    function ask() {
+      const g = qs[idx];
+      render(`
+        ${crumbs(crumbItems)}
+        ${oralStepHtml({ eyebrow: `Prüfergespräch · Frage ${idx + 1} von ${qs.length} · ${esc(g.task.title)}`, bar: progressBar(pct(idx, qs.length), g.task.color), q: g.q, a: g.a, given: answers[idx], shown })}
+      `, 'praxis');
+      bindOralStep({
+        q: g.q, shown,
+        onAnswer: (v) => { answers[idx] = v; },
+        onReveal: () => { shown = true; ask(); },
+        onRate: (r) => { rated[idx] = r; shown = false; if (idx < qs.length - 1) { idx++; ask(); window.scrollTo(0, 0); } else result(); }
+      });
+    }
+    function result() {
+      const pts = rated.reduce((s, r) => s + RATE[r], 0);
+      const score = pct(pts, qs.length);
+      const prev = S.oral || { best: 0, rounds: 0 };
+      S.oral = { best: Math.max(prev.best, score), last: score, rounds: prev.rounds + 1, at: Date.now() };
+      touchStreak();
+      save();
+      render(`
+        ${crumbs(crumbItems)}
+        <section class="result">
+          ${ring(score, 150, 'Prüfergespräch')}
+          <div>
+            <p class="eyebrow">Prüfergespräch – Auswertung</p>
+            <h1>${score >= 85 ? 'Souverän!' : score >= 60 ? 'Gute Basis!' : 'Weiter üben!'}</h1>
+            <p class="lead">${num1(pts)} von ${qs.length} Punkten (gewusst = 1, teilweise = 0,5).</p>
+            <div class="hero-actions">
+              <button class="btn primary" id="again" type="button">Neues Gespräch</button>
+              <a class="btn" href="#/praxis">Zur praktischen Prüfung</a>
+            </div>
+          </div>
+        </section>
+        <div class="review">
+          ${qs.map((g, i) => `<details class="review-item ${rated[i] === 'yes' ? 'ok' : 'bad'}" ${rated[i] === 'yes' ? '' : 'open'}>
+            <summary><span class="mark">${rated[i] === 'yes' ? icon.check : icon.x}</span><span>${esc(g.q)} <em class="muted">(${{ yes: 'gewusst', part: 'teilweise', no: 'nicht gewusst' }[rated[i]]})</em></span></summary>
+            ${answers[i] ? `<p class="small"><strong>Deine Antwort:</strong> ${esc(answers[i])}</p>` : ''}
+            <p class="expl">${esc(g.a)}</p>
+            <p class="small"><a href="#/praxis/${g.task.id}">Ganze Aufgabe üben: ${esc(g.task.title)}</a></p>
+          </details>`).join('')}
+        </div>
+      `, 'praxis');
+      $('#again').addEventListener('click', start);
+      window.scrollTo(0, 0);
+    }
     intro();
   }
 
@@ -2810,6 +3026,7 @@
     [/^#\/faelle$/, viewFaelleHome],
     [/^#\/faelle\/([\w-]+)$/, viewFall],
     [/^#\/praxis$/, viewPraxisHome],
+    [/^#\/pruefergespraech$/, viewOral],
     [/^#\/praxis\/([\w-]+)$/, viewPraxis],
     [/^#\/rechnen$/, viewCalcHome],
     [/^#\/rechnen\/([\w-]+)$/, viewCalcRun],
@@ -2820,6 +3037,7 @@
 
   function route() {
     if (cleanup) { cleanup(); cleanup = null; }
+    stopVoice();
     const hash = location.hash || '#/';
     for (const [re, fn] of routes) {
       const m = hash.match(re);
