@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -221,6 +221,8 @@
         <a class="stat link" href="#/fehler"><span class="stat-v">${wrong}</span><span class="stat-l">Fragen im Fehlerkorb</span></a>
         <div class="stat"><span class="stat-v">${icon.flame}${streak}</span><span class="stat-l">${streak === 1 ? 'Lerntag' : 'Lerntage'} in Folge</span></div>
       </section>
+
+      ${readinessPanel()}
 
       ${homePlanBox()}
 
@@ -836,6 +838,7 @@
         }).join('')}
       </div>
       ${overallPanel()}
+      ${readinessPanel()}
       <div class="exam-start">
         <div class="panel">
           <h3>So läuft die echte Prüfung</h3>
@@ -1295,6 +1298,110 @@
         navKey: 'fortschritt'
       });
     };
+    start();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Prüfungsreife-Prognose und Tagesration
+  // Schätzt aus allen bisherigen Antworten, wie die drei schriftlichen Bereiche
+  // ausgehen würden, und bewertet das nach den Bestehensregeln.
+  // ---------------------------------------------------------------------------
+  const READY_MIN = 20;
+  const DAILY_SIZE = 12;
+  function forecast() {
+    const ids = Object.keys(S.stats).filter((id) => qById.has(id));
+    let r = 0; let t = 0;
+    ids.forEach((id) => { r += S.stats[id][0]; t += S.stats[id][1]; });
+    const base = t ? r / t : 0.5;
+    const res = BEREICHE.map((b) => {
+      const pool = b.pools.flat();
+      // Quote im Bereich, mit der Gesamtquote geglättet; ungeübte Fragen etwas vorsichtiger ansetzen
+      let rb = 0; let tb = 0;
+      pool.forEach((q) => { const st = S.stats[q.id]; if (st) { rb += st[0]; tb += st[1]; } });
+      const prior = Math.max(0.15, ((rb + base * 5) / (tb + 5)) * 0.9);
+      let sum = 0; let seen = 0;
+      pool.forEach((q) => {
+        const st = S.stats[q.id];
+        let p = st ? (st[0] + prior) / (st[1] + 1) : prior;
+        if (S.wrong[q.id]) p = Math.min(p, 0.3); // zuletzt falsch beantwortet
+        if (st) seen++;
+        sum += p;
+      });
+      return { b, score: Math.round((sum / Math.max(1, pool.length)) * 100), coverage: pct(seen, pool.length) };
+    });
+    const scores = res.map((x) => x.score);
+    const total = Math.round(res.reduce((a, x) => a + x.score * x.b.weight, 0) / 100);
+    const ok = scores.filter((x) => x >= 50).length;
+    const ungen = scores.some((x) => x < 30);
+    const reasons = [];
+    if (total < 50) reasons.push('Gesamtergebnis unter 50 Punkten');
+    if (ok < 2) reasons.push('weniger als zwei Bereiche ausreichend');
+    if (ungen) reasons.push('ein Bereich unter 30 Punkten');
+    return { res, total, passed: !reasons.length, reasons, answered: ids.length, enough: ids.length >= READY_MIN };
+  }
+  const dailyDone = () => S.daily && S.daily.day === dayKey(new Date());
+
+  function readinessPanel() {
+    const f = forecast();
+    const daily = dailyDone()
+      ? `<span class="pill ok">${icon.check}Tagesration erledigt (${S.daily.score} %)</span><a class="btn" href="#/heute">Noch eine Runde</a>`
+      : `<a class="btn primary" href="#/heute">${icon.flame}Tagesration starten <small>ca. 10 Min.</small></a>`;
+    if (!f.enough) {
+      return `<section class="panel ready">
+        <div class="ready-head"><h2>Prüfungsreife</h2></div>
+        <p class="muted">Sobald du ${READY_MIN} Fragen beantwortet hast (bisher ${f.answered}), schätzt die App hier, wie deine schriftliche Prüfung ausgehen würde – Bereich für Bereich, nach den Regeln der Kammer.</p>
+        <p class="muted small">Die Tagesration stellt dir jeden Tag ${DAILY_SIZE} Aufgaben zusammen: Fehler, schwache Themen und Neues.</p>
+        <div class="hero-actions">${daily}</div>
+      </section>`;
+    }
+    const g = grade(f.total);
+    const weak = f.res.slice().sort((a, b) => a.score - b.score)[0];
+    return `<section class="panel ready ${f.passed ? 'ok' : 'bad'}">
+      <div class="ready-head"><h2>Prüfungsreife</h2><span class="pill ${f.passed ? 'ok' : 'bad'}">${f.passed ? 'auf Kurs' : 'gefährdet'}</span></div>
+      <p class="ready-verdict">Wenn die schriftliche Prüfung morgen wäre: ${f.passed ? `<strong>voraussichtlich bestanden mit ${f.total} Punkten, Note ${g.note} (${g.label})</strong>.` : `<strong>voraussichtlich nicht bestanden</strong> – im Schnitt ${f.total} Punkte, aber: ${f.reasons.join(', ')}.`}</p>
+      <ul class="ready-list">
+        ${f.res.map((x) => `<li>
+          <span class="ready-name">${esc(x.b.short)} <small class="muted">${x.b.weight} %</small></span>
+          <span class="ready-bar">${progressBar(x.score, rateColor(x.score))}</span>
+          <span class="ready-score">${x.score} P.</span>
+          <small class="muted ready-cov">${x.coverage} % der Aufgaben geübt</small>
+        </li>`).join('')}
+      </ul>
+      <div class="hero-actions">${daily}<a class="btn" href="#/pruefung/${weak.b.id}">${esc(weak.b.short)} simulieren</a></div>
+      <p class="muted small">Schätzung aus deinen bisherigen Antworten. Noch nicht geübte Aufgaben setzt die App mit deiner Durchschnittsquote etwas vorsichtiger an – je mehr du übst, desto genauer wird sie.</p>
+    </section>`;
+  }
+
+  function dailyQuestions() {
+    const picked = new Map();
+    const add = (q) => { if (q && !picked.has(q.id) && picked.size < DAILY_SIZE) picked.set(q.id, q); };
+    // 1. bis zu 4 Fragen aus dem Fehlerkorb
+    shuffle(wrongQuestions()).slice(0, 4).forEach(add);
+    // 2. je 2 unsichere Fragen aus den zwei schwächsten Themen
+    ratedTopics().filter((x) => x.rate < 75).slice(0, 2).forEach((x) => {
+      const rate = (q) => { const st = S.stats[q.id]; return st ? st[0] / st[1] : 0.6; };
+      shuffle(x.qs).filter((q) => !picked.has(q.id)).sort((a, b) => rate(a) - rate(b)).slice(0, 2).forEach(add);
+    });
+    // 3. bis zu 4 neue Aufgaben aus dem schwächsten Prüfungsbereich
+    const weak = forecast().res.slice().sort((a, b) => a.score - b.score)[0];
+    shuffle(weak.b.pools.flat().filter((q) => !S.stats[q.id])).slice(0, 4).forEach(add);
+    // 4. auffüllen: erst Neues, dann alles
+    const all = [...qById.values()];
+    shuffle(all.filter((q) => !S.stats[q.id])).forEach(add);
+    shuffle(all).forEach(add);
+    return shuffle([...picked.values()]);
+  }
+
+  function viewDaily() {
+    const start = () => runQuiz({
+      title: 'Tagesration',
+      questions: dailyQuestions(),
+      back: '#/',
+      crumbItems: [['#/', 'Übersicht'], [null, 'Tagesration']],
+      restart: start,
+      navKey: 'home',
+      onFinish: ({ score }) => { S.daily = { day: dayKey(new Date()), score, at: Date.now() }; }
+    });
     start();
   }
 
@@ -3017,6 +3124,7 @@
     [/^#\/freitext\/([\w-]+)$/, viewFreiRun],
     [/^#\/fehler$/, viewWrong],
     [/^#\/themen$/, viewTopics],
+    [/^#\/heute$/, viewDaily],
     [/^#\/merken$/, viewMerk],
     [/^#\/merken\/(normwerte|begriffe)(?:\/([^/]+))?$/, viewMerkRun],
     [/^#\/themen\/([\w-]+)$/, viewTopicRun],

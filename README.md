@@ -16,6 +16,8 @@ Web-App für das Theoriewissen der MFA-Ausbildung, angelehnt an die 12 Lernfelde
 - **Praktische Prüfung**: 10 Prüfungsaufgaben (z. B. Blutentnahme, EKG, Impfung, Reanimation, Instrumentenaufbereitung) zum Durchspielen mit mitlaufender Uhr, Selbstcheck nach Prüfer-Checkliste (156 Prüfpunkte, wichtige Punkte markiert) und Fachgespräch-Training (50 Fragen mit Musterantwort)
 - **Rechentrainer**: 11 Aufgabentypen mit immer neuen Zahlen (Zuzahlung, Belastungsgrenze, Bezugspreis, Meldebestand, BMI, Schockindex, GOÄ, Entbindungstermin, Verjährung, Kündigungsfristen, Dosierung) samt Rechenweg
 - **Fehlerkorb**: falsch beantwortete Fragen gezielt wiederholen
+- **Prüfungsreife-Prognose**: „Wenn die Prüfung morgen wäre …“ – geschätzte Punkte je Prüfungsbereich aus allen bisherigen Antworten, bewertet nach den Bestehensregeln (Startseite und Prüfungssimulation)
+- **Tagesration**: jeden Tag 12 Aufgaben (ca. 10 Minuten) aus Fehlerkorb, schwächsten Themen und neuen Aufgaben des schwächsten Bereichs
 - **Stärken und Schwächen**: Auswertung aller Antworten nach 19 Themen (z. B. Fristen, Labor, Abrechnung, Hygiene) mit Quote und „Üben“-Runden, die zuerst Fehler und unsichere Fragen bringen
 - **Merk-Trainer**: kurze Runden zu 29 Normwerten (Vitalwerte, Blutbild, klinische Chemie, Gerinnung, Urin) und zu den 88 Fachbegriffen
 - **Karteikarten** (357 Karten inkl. Fachsprache) mit Lernkartei-Prinzip (5 Fächer, Wiederholung nach 1/2/4/8/16 Tagen)

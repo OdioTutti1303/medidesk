@@ -713,3 +713,22 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .oral-cov li.miss svg { color: var(--bad); }
 .btn.suggest { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
 .oral-intro { display: grid; gap: 12px; }
+
+/* Prüfungsreife */
+.ready { display: grid; gap: 12px; margin-top: 22px; border-left: 5px solid var(--border); }
+.ready.ok { border-left-color: var(--ok); }
+.ready.bad { border-left-color: var(--bad); }
+.ready-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ready-head h2 { margin: 0; font-size: 1.2rem; }
+.ready p { margin: 0; }
+.ready-verdict { font-size: 1.02rem; }
+.ready-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ready-list li { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(0, 2fr) 4.5em; grid-template-areas: "name bar score" "name cov cov"; column-gap: 14px; row-gap: 2px; align-items: center; }
+.ready-name { grid-area: name; font-weight: 600; }
+.ready-bar { grid-area: bar; }
+.ready-score { grid-area: score; font-weight: 700; text-align: right; }
+.ready-cov { grid-area: cov; }
+.ready .btn small { font-weight: 500; opacity: .8; margin-left: 4px; }
+@media (max-width: 640px) {
+  .ready-list li { grid-template-columns: minmax(0, 1fr) 4.5em; grid-template-areas: "name score" "bar bar" "cov cov"; }
+}
