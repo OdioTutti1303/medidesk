@@ -82,10 +82,16 @@ kbd { font: 600 .72rem var(--font); padding: 1px 5px; border: 1px solid currentC
 .brand span { display: flex; flex-direction: column; line-height: 1.15; }
 .brand strong { font-size: 1.15rem; }
 .brand small { color: var(--muted); font-size: .78rem; }
-.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; }
+.nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.nav-group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 4px; border-radius: 8px; color: var(--muted); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; user-select: none; }
+.nav-group > summary::-webkit-details-marker { display: none; }
+.nav-group > summary::after { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin: -3px 4px 0 0; transition: transform .15s; }
+.nav-group:not([open]) > summary::after { transform: rotate(-45deg); margin-top: 0; }
+.nav-group > summary:hover { color: var(--text); background: var(--surface-2); }
 .nav a {
   display: flex; align-items: center; gap: 12px;
-  padding: 10px 12px; border-radius: 10px;
+  padding: 8px 12px; border-radius: 10px;
   color: var(--text); text-decoration: none; font-weight: 500;
 }
 .nav a:hover { background: var(--surface-2); }

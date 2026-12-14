@@ -172,6 +172,8 @@
   function render(html, navKey) {
     view.innerHTML = html;
     $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
+    const actGroup = $('#nav a.active') && $('#nav a.active').closest('details');
+    if (actGroup && !actGroup.open) actGroup.open = true;
     closeMenu();
   }
 
@@ -5547,6 +5549,17 @@
   function closeMenu() { sidebar.classList.remove('open'); scrim.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
   menuBtn.addEventListener('click', () => (sidebar.classList.contains('open') ? closeMenu() : openMenu()));
   scrim.addEventListener('click', closeMenu);
+  // Menügruppen: zugeklappte Gruppen merken (nur Anzeige, keine Lerndaten)
+  const NAV_KEY = 'medidesk.nav';
+  let navClosed = [];
+  try { navClosed = JSON.parse(localStorage.getItem(NAV_KEY) || '[]'); } catch (e) { navClosed = []; }
+  $$('#nav details').forEach((d) => {
+    if (navClosed.includes(d.dataset.group) && !d.querySelector('a.active')) d.open = false;
+    d.addEventListener('toggle', () => {
+      const closed = $$('#nav details').filter((x) => !x.open).map((x) => x.dataset.group);
+      try { localStorage.setItem(NAV_KEY, JSON.stringify(closed)); } catch (e) { /* z. B. privater Modus */ }
+    });
+  });
 
   function applyTheme() {
     const t = S.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
