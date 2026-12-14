@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null, sprache: null, woche: null });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {}, spick: null, impf: {}, abl: {}, wz: null, sprache: null, woche: null, hyg: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -243,6 +243,7 @@
         <a class="quick-card" href="#/wartezimmer"><span class="qi" style="--c:#7c3aed">${icon.flag}</span><span><strong>Wartezimmer-Manager</strong><small>Echtzeit: Räume belegen, Notfälle erkennen</small></span></a>
         <a class="quick-card" href="#/sprachen"><span class="qi" style="--c:#0369a1">${icon.book}</span><span><strong>Mehrsprachig</strong><small>Praxiswörter auf Türkisch, Arabisch, Ukrainisch, Russisch, Polnisch</small></span></a>
         <a class="quick-card" href="#/wochenbericht"><span class="qi" style="--c:#15803d">${icon.book}</span><span><strong>Wochenbericht</strong><small>Lernwoche drucken fürs Ausbildergespräch</small></span></a>
+        <a class="quick-card" href="#/hygiene"><span class="qi" style="--c:#0d9488">${icon.check}</span><span><strong>Hygiene-Check</strong><small>5 Momente: Wann Hände desinfizieren?</small></span></a>
         <a class="quick-card" href="#/spickzettel"><span class="qi" style="--c:#4d7c0f">${icon.cards}</span><span><strong>Spickzettel</strong><small>Lernfeld oder nur deine Lücken ausdrucken</small></span></a>
         <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
@@ -3900,7 +3901,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', sprache: 'Praxiswörter mehrsprachig geübt', wz: 'Patientenfluss am Empfang organisiert', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt', spick: 'Spickzettel erstellt und wiederholt', hyg: 'Händehygiene (5 Momente) geübt', sprache: 'Praxiswörter mehrsprachig geübt', wz: 'Patientenfluss am Empfang organisiert', abl: 'Arbeitsabläufe in der richtigen Reihenfolge geübt', impf: 'Impfpässe geprüft (STIKO)'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -5176,6 +5177,93 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Hygiene-Check: Händedesinfektion im Ablauf platzieren und den Moment benennen
+  // ---------------------------------------------------------------------------
+  const HY = window.MFA_HYGIENE || { moments: [], cases: [] };
+
+  function viewHyHome() {
+    const st = S.hyg || {};
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Hygiene-Check']])}
+      <h1>Hygiene-Check: Wann Hände desinfizieren?</h1>
+      <p class="lead">Ein Arbeitsablauf, Schritt für Schritt. Setze die Händedesinfektion genau dorthin, wo sie hingehört – und benenne, welcher der 5 Momente gilt. Zu viel ist kein Fehler im echten Leben, aber hier zählt, ob du die Momente sicher erkennst.</p>
+      <section class="panel hy-moments"><h2 class="section-title">Die 5 Momente der Händedesinfektion</h2><ol>${HY.moments.map((m) => `<li>${esc(m.t)}</li>`).join('')}</ol></section>
+      <div class="tel-grid">
+        ${HY.cases.map((c) => { const r = st[c.id]; return `<a class="tel-card" href="#/hygiene/${c.id}"><span class="tel-ic">${icon.check}</span><span><strong>${esc(c.title)}</strong><small class="muted">${c.steps.length} Schritte</small>${r ? `<span class="pill ${r.best === 100 ? 'ok' : ''}">Bestes: ${r.best} %</span>` : ''}</span></a>`; }).join('')}
+      </div>
+      <p class="muted small">Grundlage: das Modell „5 Momente der Händehygiene“ der WHO, wie es die Aktion Saubere Hände auch für Arztpraxen empfiehlt. Maßgeblich ist der Hygieneplan deiner Praxis.</p>
+    `, 'hygiene');
+  }
+
+  function viewHy(id) {
+    const ci = HY.cases.findIndex((c) => c.id === id);
+    const c = HY.cases[ci];
+    if (!c) return notFound();
+    const marks = {}; // Lücke -> gewählter Moment (0 = noch keiner)
+    let checked = false;
+    const next = HY.cases[ci + 1];
+    const req = Object.keys(c.gaps).map(Number);
+
+    function evalGap(g) {
+      const need = c.gaps[g]; const on = g in marks; const opt = c.opt.includes(g);
+      if (need) return on ? (need.includes(marks[g]) ? 'ok' : 'half') : 'miss';
+      if (on && !opt) return 'extra';
+      return opt && on ? 'opt' : '';
+    }
+
+    function score() {
+      let pts = 0;
+      req.forEach((g) => { if (g in marks) { pts += 1; if (c.gaps[g].includes(marks[g])) pts += 1; } });
+      const extra = Object.keys(marks).map(Number).filter((g) => !c.gaps[g] && !c.opt.includes(g)).length;
+      return Math.max(0, pct(pts - extra, req.length * 2));
+    }
+
+    function gapHtml(g) {
+      const on = g in marks; const ev = checked ? evalGap(g) : '';
+      const label = { ok: 'richtig', half: 'Stelle richtig, Moment falsch', miss: 'fehlt', extra: 'hier nicht nötig', opt: 'nicht bewertet' }[ev] || '';
+      return `<li class="hy-gap ${on ? 'on' : ''} ${ev}">
+        <button type="button" class="hy-toggle" data-g="${g}" aria-pressed="${on}" ${checked ? 'disabled' : ''}>${on ? '✓ Hände desinfizieren' : '+ hier desinfizieren?'}</button>
+        ${on ? `<select class="hy-sel" data-sel="${g}" aria-label="Welcher Moment?" ${checked ? 'disabled' : ''}><option value="0">Welcher Moment?</option>${HY.moments.map((m) => `<option value="${m.nr}" ${marks[g] === m.nr ? 'selected' : ''}>${m.nr}: ${esc(m.t)}</option>`).join('')}</select>` : ''}
+        ${checked && label ? `<span class="hy-res">${label}${c.gaps[g] && ev !== 'ok' ? ` – Moment ${c.gaps[g].join(' oder ')}` : ''}</span>` : ''}
+        ${checked && c.why[g] && (c.gaps[g] || ev === 'opt') ? `<p class="hy-why">${esc(c.why[g])}</p>` : ''}
+      </li>`;
+    }
+
+    function draw() {
+      const sc = checked ? score() : 0;
+      render(`
+        ${crumbs([['#/hygiene', 'Hygiene-Check'], [null, c.title]])}
+        <h1>${esc(c.title)}</h1>
+        ${!checked ? '<p class="muted">Tippe zwischen die Schritte, wo die Hände desinfiziert werden müssen, und wähle den passenden Moment.</p>' : ''}
+        <ol class="hy-flow">
+          ${c.steps.map((s, i) => `${gapHtml(i)}<li class="hy-step"><span class="ab-nr">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}
+        </ol>
+        ${!checked ? '<div class="quiz-actions"><button class="btn primary" id="hy-check" type="button">Prüfen</button></div>'
+          : `<div class="feedback ${sc === 100 ? 'ok' : 'bad'}" role="status"><strong>${sc === 100 ? 'Alle Momente sicher erkannt!' : `${sc} % – schau dir die markierten Stellen an.`}</strong></div>
+          <div class="hero-actions"><button class="btn" id="hy-again" type="button">Noch einmal</button>${next ? `<a class="btn primary" href="#/hygiene/${next.id}">Nächster Ablauf${icon.arrowR}</a>` : '<a class="btn primary" href="#/hygiene">Alle Abläufe</a>'}</div>`}
+      `, 'hygiene');
+      $$('[data-g]', view).forEach((b) => b.addEventListener('click', () => { const g = +b.dataset.g; if (g in marks) delete marks[g]; else marks[g] = 0; draw(); (($(`[data-sel="${g}"]`)) || $(`[data-g="${g}"]`)).focus(); }));
+      $$('[data-sel]', view).forEach((s) => s.addEventListener('change', () => { marks[+s.dataset.sel] = +s.value; }));
+      $('#hy-check')?.addEventListener('click', () => {
+        if (Object.values(marks).some((m) => !m)) { toast('Wähle bei jeder Markierung den Moment aus.'); return; }
+        checked = true; draw(); finish(); $('.feedback')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+      $('#hy-again')?.addEventListener('click', () => viewHy(id));
+    }
+
+    function finish() {
+      const sc = score();
+      S.hyg = S.hyg || {};
+      const prev = S.hyg[id] || { best: 0, rounds: 0 };
+      S.hyg[id] = { best: Math.max(prev.best, sc), last: sc, rounds: prev.rounds + 1, at: Date.now() };
+      logAct('hyg', 'Händehygiene: ' + c.title, 'lf03');
+      touchStreak(); save();
+    }
+
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -5953,6 +6041,8 @@
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
     [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/hygiene$/, viewHyHome],
+    [/^#\/hygiene\/([\w-]+)$/, viewHy],
     [/^#\/wochenbericht$/, () => viewWoche(0)],
     [/^#\/wochenbericht\/(-?\d+)$/, viewWoche],
     [/^#\/sprachen$/, viewSprachen],

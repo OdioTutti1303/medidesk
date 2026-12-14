@@ -1262,3 +1262,19 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .wb-sign span { display: block; border-bottom: 1px solid #1b1f23; height: 30px; }
 .wb-sign small { color: #55606a; font-size: 10px; }
 .wb-talk { break-inside: avoid; }
+
+/* Hygiene-Check */
+.hy-moments ol { margin: 0; padding-left: 22px; display: grid; gap: 2px; }
+.hy-flow { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 4px; }
+.hy-step { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+.hy-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 2px 26px; border-left: 3px dotted var(--border); margin-left: 14px; }
+.hy-toggle { font: inherit; font-size: .84rem; padding: 4px 12px; border-radius: 999px; border: 1px dashed var(--border); background: transparent; color: var(--muted); cursor: pointer; }
+.hy-toggle:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.hy-gap.on .hy-toggle { border-style: solid; border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+.hy-sel { font: inherit; font-size: .84rem; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); max-width: 100%; }
+.hy-res { font-size: .82rem; font-weight: 700; }
+.hy-gap.ok { border-left-color: var(--ok); } .hy-gap.ok .hy-res { color: var(--ok); }
+.hy-gap.half, .hy-gap.miss, .hy-gap.extra { border-left-color: var(--bad); } .hy-gap.half .hy-res, .hy-gap.miss .hy-res, .hy-gap.extra .hy-res { color: var(--bad); }
+.hy-gap.miss .hy-toggle { border-color: var(--bad); }
+.hy-gap.opt .hy-res { color: var(--muted); }
+.hy-why { flex-basis: 100%; margin: 0 0 4px; font-size: .88rem; color: var(--muted); }
