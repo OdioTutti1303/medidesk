@@ -1101,3 +1101,19 @@ a.chip:hover { border-color: var(--primary); color: var(--primary); }
 .bef-mark:disabled { cursor: default; }
 .bef-sol { display: block; color: #15803d; font-weight: 700; margin-top: 3px; }
 .bef-table td.muted { color: #55636f; }
+
+/* Sag's verständlich */
+.vs-list { display: grid; gap: 8px; margin-top: 16px; }
+.vs-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); text-decoration: none; }
+.vs-item:hover, .vs-item:focus-visible { border-color: var(--primary); }
+.vs-doc { border-left: 4px solid var(--primary); background: var(--surface-2); border-radius: 10px; padding: 12px 16px; margin: 12px 0; }
+.vs-doc p { margin: 4px 0 0; font-size: 1.2rem; font-weight: 600; }
+.vs-doc.muster { border-left-color: var(--ok); }
+.vs-doc.muster p { font-size: 1.05rem; font-weight: 400; }
+.vs-ask { margin: 0 0 8px; }
+.vs-checks { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.vs-checks li { display: flex; gap: 8px; align-items: flex-start; }
+.vs-checks svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.vs-checks li.ok svg { color: var(--ok); }
+.vs-checks li.bad svg { color: var(--bad); }
+.vs-checks li.tip { color: var(--muted); }

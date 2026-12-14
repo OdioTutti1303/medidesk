@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [], termTap: true, suche: {}, formular: {}, tel: {}, telVoice: true, klassen: [], klName: '', hoer: null, log: {}, bericht: {}, berichtTasks: [], story: null, instr: null, befund: {}, befundPro: false, vers: {} });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/verstaendlich"><span class="qi" style="--c:#0e7490">${icon.book}</span><span><strong>Sag’s verständlich</strong><small>Fachsprache für Patienten übersetzen</small></span></a>
         <a class="quick-card" href="#/befund"><span class="qi" style="--c:#b91c1c">${icon.flag}</span><span><strong>Laborbefund-Detektiv</strong><small>Auffällige Werte finden und richtig handeln</small></span></a>
         <a class="quick-card" href="#/instrumente"><span class="qi" style="--c:#475569">${icon.check}</span><span><strong>Instrumentenkunde</strong><small>Pinzetten, Scheren, Klemmen am Bild erkennen</small></span></a>
         <a class="quick-card" href="#/pruefer"><span class="qi" style="--c:#0f766e">${icon.quiz}</span><span><strong>Prüfer-Modus zu zweit</strong><small>Gegenseitig prüfen wie in der echten Prüfung</small></span></a>
@@ -3891,7 +3892,7 @@
   const KIND_TEXT = {
     lesson: 'Lektion', hoer: 'Lektion (angehört)', exam: 'Prüfungssimulation', calc: 'Rechentraining', fall: 'Fallaufgabe', praxis: 'Praktische Prüfungsaufgabe',
     oral: 'Prüfergespräch geübt', tag: 'Praxistag-Simulation', label: 'Abbildung beschriftet', suche: 'Fehlersuchbild', formular: 'Formular ausgefüllt',
-    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet'
+    tel: 'Telefongespräch geübt', frei: 'Freitextaufgaben', abr: 'Abrechnungstraining', story: 'Patientenfall Diabetes (Frau Brandt)', pruefer: 'Praktische Prüfung zu zweit geübt', instr: 'Instrumentenkunde', befund: 'Laborbefunde ausgewertet', vers: 'Patientengerechte Sprache geübt'
   };
   const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
@@ -4574,6 +4575,82 @@
       touchStreak(); save();
     }
 
+    draw();
+  }
+
+  // ---------------------------------------------------------------------------
+  // „Sag's verständlich“: Fachsätze patientengerecht erklären, die App prüft Kernaussagen und Fachwörter
+  // ---------------------------------------------------------------------------
+  const VERS = window.MFA_VERSTAENDLICH || [];
+
+  function versCheck(item, text) {
+    const t = ` ${text.toLowerCase().replace(/\s+/g, ' ')} `;
+    const keys = item.keys.map((k) => ({ ...k, ok: k.any.some((a) => t.includes(a)) }));
+    const jargon = item.jargon.filter((j) => t.includes(j.w) && !j.explain.some((e) => t.includes(e)));
+    const sentences = text.split(/[.!?]+/).map((x) => x.trim()).filter(Boolean);
+    const longOnes = sentences.filter((x) => x.split(/\s+/).length > 20).length;
+    const anrede = /\b(sie|ihr\w*|ihnen)\b/i.test(text);
+    const score = Math.round((keys.filter((k) => k.ok).length / keys.length) * 80 + (jargon.length ? 0 : 20));
+    return { keys, jargon, longOnes, anrede, score };
+  }
+
+  function viewVersHome() {
+    const st = S.vers || {};
+    const done = VERS.filter((v) => st[v.id]).length;
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Sag’s verständlich']])}
+      <h1>Sag’s verständlich</h1>
+      <p class="lead">Die Ärztin hat es in Fachsprache gesagt – der Patient hat es nicht verstanden. Erkläre den Satz in einfachen Worten. Die App prüft, ob die Kernaussagen drin sind und kein Fachwort unerklärt bleibt.</p>
+      <div class="hero-actions"><a class="btn primary" href="#/verstaendlich/${(VERS.find((v) => !st[v.id]) || VERS[0]).id}">${done ? 'Weiter üben' : 'Los geht’s'}${icon.arrowR}</a><span class="pill">${done} von ${VERS.length} geübt</span></div>
+      <div class="vs-list">
+        ${VERS.map((v) => `<a class="vs-item" href="#/verstaendlich/${v.id}"><span>„${esc(v.satz)}“</span>${st[v.id] ? `<span class="pill ${st[v.id].best >= 80 ? 'ok' : ''}">${st[v.id].best} %</span>` : ''}</a>`).join('')}
+      </div>
+      <p class="muted small">Tipps: kurze Sätze, Alltagswörter, den Patienten mit „Sie“ ansprechen. Erkläre nur, was die Ärztin gesagt hat – Bewertungen und Prognosen bleiben bei ihr.</p>
+    `, 'verstaendlich');
+  }
+
+  function viewVers(id) {
+    const vi = VERS.findIndex((v) => v.id === id);
+    const v = VERS[vi];
+    if (!v) return notFound();
+    let text = ''; let res = null;
+    function draw() {
+      const next = VERS[vi + 1];
+      render(`
+        ${crumbs([['#/verstaendlich', 'Sag’s verständlich'], [null, `Satz ${vi + 1}`]])}
+        <div class="quiz-top"><span class="eyebrow">Satz ${vi + 1} von ${VERS.length}</span><span class="muted">${esc(v.wer)}</span></div>
+        <section class="vs-doc"><span class="eyebrow">Die Ärztin sagt</span><p>„${esc(v.satz)}“</p></section>
+        <p class="vs-ask"><strong>${esc(v.wer.split(',')[0])}</strong> schaut dich ratlos an: „Was heißt das denn?“ Die Ärztin bittet dich, es zu erklären.</p>
+        <label class="sr-only" for="vs-text">Deine Erklärung</label>
+        <textarea id="vs-text" class="frei-text" rows="4" placeholder="So würde ich es sagen …" ${res ? 'readonly' : ''}>${esc(text)}</textarea>
+        ${!res ? `<div class="quiz-actions"><button class="btn primary" id="vs-check" type="button" ${text.trim().length < 8 ? 'disabled' : ''}>Prüfen</button></div>` : `
+          <div class="feedback ${res.score >= 80 ? 'ok' : 'bad'}" role="status"><strong>${res.score >= 80 ? 'Gut verständlich!' : res.score >= 50 ? 'Schon nah dran.' : 'Da fehlt noch einiges.'} (${res.score} %)</strong></div>
+          <ul class="vs-checks">
+            ${res.keys.map((k) => `<li class="${k.ok ? 'ok' : 'bad'}">${k.ok ? icon.check : icon.x}<span>${esc(k.label)}</span></li>`).join('')}
+            <li class="${res.jargon.length ? 'bad' : 'ok'}">${res.jargon.length ? icon.x : icon.check}<span>${res.jargon.length ? `Fachwort ohne Erklärung: ${res.jargon.map((j) => `„${esc(j.w)}“`).join(', ')}` : 'Keine unerklärten Fachwörter'}</span></li>
+            ${res.longOnes ? `<li class="tip">${icon.flag}<span>Tipp: ${res.longOnes === 1 ? 'Ein Satz ist' : `${res.longOnes} Sätze sind`} sehr lang – kürzere Sätze versteht man leichter.</span></li>` : ''}
+            ${!res.anrede ? `<li class="tip">${icon.flag}<span>Tipp: Sprich den Patienten direkt an („Sie“, „Ihr“).</span></li>` : ''}
+          </ul>
+          <section class="vs-doc muster"><span class="eyebrow">So könnte man es sagen</span><p>${esc(v.muster)}</p></section>
+          <div class="hero-actions"><button class="btn" id="vs-again" type="button">Noch einmal</button>${next ? `<a class="btn primary" href="#/verstaendlich/${next.id}">Nächster Satz${icon.arrowR}</a>` : '<a class="btn primary" href="#/verstaendlich">Übersicht</a>'}</div>`}
+      `, 'verstaendlich');
+      const ta = $('#vs-text');
+      if (!res) {
+        ta.addEventListener('input', () => { text = ta.value; $('#vs-check').disabled = text.trim().length < 8; });
+        $('#vs-check').addEventListener('click', () => {
+          res = versCheck(v, text);
+          S.vers = S.vers || {};
+          const prev = S.vers[v.id] || { best: 0, rounds: 0 };
+          S.vers[v.id] = { best: Math.max(prev.best, res.score), last: res.score, rounds: prev.rounds + 1, at: Date.now() };
+          logAct('vers', 'Fachsprache patientengerecht erklärt', 'lf02');
+          touchStreak(); save();
+          draw();
+        });
+        ta.focus();
+      } else {
+        $('#vs-again').addEventListener('click', () => { res = null; draw(); });
+      }
+    }
     draw();
   }
 
@@ -5354,6 +5431,8 @@
     [/^#\/pruefer$/, viewPrueferHome],
     [/^#\/instrumente$/, viewInstrHome],
     [/^#\/befund$/, viewBefundHome],
+    [/^#\/verstaendlich$/, viewVersHome],
+    [/^#\/verstaendlich\/([\w-]+)$/, viewVers],
     [/^#\/befund\/([\w-]+)$/, viewBefund],
     [/^#\/instrumente\/quiz$/, viewInstrQuiz],
     [/^#\/pruefer\/pruefung$/, viewPrueferRun],
