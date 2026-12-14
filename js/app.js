@@ -75,7 +75,7 @@
   // Speicher (localStorage)
   // ---------------------------------------------------------------------------
   const KEY = 'medidesk.v1';
-  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {} });
+  const defaults = () => ({ read: {}, quiz: {}, cards: {}, wrong: {}, kurz: {}, exams: [], calc: {}, faelle: {}, praxis: {}, frei: {}, abr: {}, plan: null, last: null, theme: null, streak: { day: 0, count: 0 }, backupAt: null, stats: {}, merk: {}, oral: null, voice: false, daily: null, tag: null, label: {}, duels: [], duelName: '', duelSeen: [] });
   let S;
   try {
     S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)) || {});
@@ -236,6 +236,7 @@
         <a class="quick-card" href="#/praxis"><span class="qi" style="--c:#7c3aed">${icon.clock}</span><span><strong>Praktische Prüfung</strong><small>${PRAXIS.length} Prüfungsaufgaben mit Checkliste und Fachgespräch</small></span></a>
         <a class="quick-card" href="#/freitext"><span class="qi" style="--c:#475569">${icon.book}</span><span><strong>Freitextaufgaben</strong><small>${FREI.length} Aufgaben zum Selbstformulieren</small></span></a>
         <a class="quick-card" href="#/abrechnung"><span class="qi" style="--c:#6d28d9">${icon.calc}</span><span><strong>Abrechnungstrainer</strong><small>EBM und GOÄ: Kostenträger, Ziffern, Rechnung</small></span></a>
+        <a class="quick-card" href="#/duell"><span class="qi" style="--c:#c2410c">${icon.flame}</span><span><strong>Duell per Link</strong><small>Fordere jemanden heraus – dieselben 10 Fragen</small></span></a>
         <a class="quick-card" href="#/beschriften"><span class="qi" style="--c:#be185d">${icon.quiz}</span><span><strong>Abbildungen beschriften</strong><small>Herz, EKG, Haut, Verdauung u. v. m. selbst beschriften</small></span></a>
         <a class="quick-card" href="#/merken"><span class="qi" style="--c:#0e7490">${icon.cards}</span><span><strong>Merk-Trainer</strong><small>Normwerte und Fachbegriffe in kurzen Runden</small></span></a>
         <a class="quick-card" href="#/rechnen"><span class="qi" style="--c:#b45309">${icon.calc}</span><span><strong>Rechentrainer</strong><small>Zuzahlung, GOÄ, BMI, Fristen u. v. m.</small></span></a>
@@ -639,7 +640,7 @@
       const right = items.filter(isRight).length;
       const score = pct(right, items.length);
       touchStreak();
-      onFinish && onFinish({ right, total: items.length, score, seconds: Math.round((Date.now() - startedAt) / 1000) });
+      onFinish && onFinish({ right, total: items.length, score, seconds: Math.round((Date.now() - startedAt) / 1000), perItem: items.map(isRight) });
       save();
       showResult(right, score);
     }
@@ -2740,6 +2741,175 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Duell per Link: dieselben 10 Fragen, Ergebnis steckt im Link (#-Teil,
+  // wird nicht an den Server übertragen). Kein Konto, kein Server.
+  // ---------------------------------------------------------------------------
+  const DUEL_SIZE = 10;
+  const b64u = {
+    enc: (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+    dec: (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))
+  };
+  const duelEncode = (d) => b64u.enc(JSON.stringify(d));
+  function duelDecode(code) {
+    try {
+      const d = JSON.parse(b64u.dec(code));
+      if (d.v !== 1 || !Array.isArray(d.q) || !d.a || typeof d.a.r !== 'string') return null;
+      d.qs = d.q.map((id) => qById.get(id)).filter((q) => q && !q.type);
+      if (d.qs.length < 5 || d.qs.length !== d.q.length) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+  const duelLink = (d) => `${location.origin}${location.pathname}#/duell/${duelEncode(d)}`;
+  const duelName = (p, fallback) => esc((p && p.n) || fallback);
+  const duelPts = (p) => [...p.r].filter((c) => c === '1').length;
+  const fmtSec = (s) => `${Math.floor(s / 60)}:${pad2(s % 60)} Min.`;
+  // Wer mehr richtig hat, gewinnt; bei Gleichstand entscheidet die Zeit
+  const duelWinner = (a, b) => (duelPts(a) !== duelPts(b) ? (duelPts(a) > duelPts(b) ? 'a' : 'b') : a.t !== b.t ? (a.t < b.t ? 'a' : 'b') : 'draw');
+
+  function duelPool(lfId) {
+    return [...qById.values()].filter((q) => !q.type && q.options && q.options.length >= 2 && (!lfId || q.id.startsWith(lfId + '-')));
+  }
+
+  function duelNameInput() {
+    return `<label class="duel-name">Dein Name im Duell <small class="muted">(optional, steht nur im Link)</small>
+      <input id="duel-name" type="text" maxlength="20" autocomplete="nickname" value="${esc(S.duelName || '')}" placeholder="z. B. Lena"></label>`;
+  }
+  const readName = () => { const v = ($('#duel-name')?.value || '').trim().slice(0, 20); S.duelName = v; save(); return v; };
+
+  function duelTally() {
+    const h = S.duels || [];
+    if (!h.length) return '';
+    const w = h.filter((x) => x.res === 'win').length; const l = h.filter((x) => x.res === 'loss').length;
+    return `<p class="muted">Deine Bilanz: <strong>${w} gewonnen</strong> · ${l} verloren · ${h.length - w - l} unentschieden</p>`;
+  }
+  function logDuel(res, other) {
+    S.duels = (S.duels || []).concat({ res, other: other || '', at: Date.now() }).slice(-50);
+  }
+
+  function viewDuelHome() {
+    render(`
+      ${crumbs([['#/', 'Übersicht'], [null, 'Duell']])}
+      <h1>Duell per Link</h1>
+      <p class="lead">Fordere jemanden aus deiner Klasse heraus: Du beantwortest ${DUEL_SIZE} Fragen, schickst den Link weiter – die andere Person bekommt <strong>genau dieselben Fragen</strong>. Wer mehr richtig hat, gewinnt; bei Gleichstand zählt die Zeit.</p>
+      <section class="panel duel-setup">
+        ${duelNameInput()}
+        <label>Themen
+          <select id="duel-lf">
+            <option value="">Gemischt aus allen Lernfeldern</option>
+            ${LF.map((lf) => `<option value="${lf.id}">LF ${lf.nr}: ${esc(lf.short || lf.title)}</option>`).join('')}
+          </select>
+        </label>
+        <button class="btn primary" id="duel-go" type="button">${icon.flame}Duell starten</button>
+        ${duelTally()}
+        <p class="muted small">Kein Konto, kein Server: Fragen und Ergebnis stecken im Link selbst. Wer den Link hat, sieht deinen Namen und deine Punkte.</p>
+      </section>
+    `, 'duell');
+    $('#duel-go').addEventListener('click', () => {
+      const name = readName();
+      const qs = shuffle(duelPool($('#duel-lf').value)).slice(0, DUEL_SIZE);
+      playDuel(qs, (res) => ({ v: 1, q: qs.map((q) => q.id), a: { n: name, ...res } }), null);
+    });
+  }
+
+  function playDuel(qs, makeData, opponent) {
+    let out = null;
+    const start = () => runQuiz({
+      title: opponent && opponent.n ? `Duell gegen ${opponent.n}` : 'Duell',
+      questions: qs,
+      back: '#/duell',
+      crumbItems: [['#/duell', 'Duell'], [null, opponent ? (opponent.n ? `Gegen ${opponent.n}` : 'Herausforderung') : 'Deine Runde']],
+      navKey: 'duell',
+      restart: () => { location.hash = '#/duell'; },
+      onFinish: ({ perItem, seconds }) => {
+        out = makeData({ r: perItem.map((x) => (x ? '1' : '0')).join(''), t: seconds });
+        if (opponent) logDuel({ a: 'loss', b: 'win', draw: 'draw' }[duelWinner(out.a, out.b)], opponent.n);
+      },
+      resultNote: () => { queueMicrotask(bindShare); return opponent ? duelCompare(out, 'b') : duelShareBox(out); }
+    });
+    start();
+  }
+
+  function duelShareBox(d) {
+    return `<section class="panel duel-share">
+      <h2>Jetzt herausfordern</h2>
+      <p>Schick diesen Link an deine Gegnerin oder deinen Gegner. Sie oder er spielt dieselben ${d.q.length} Fragen – danach sieht ihr beide das Ergebnis.</p>
+      <div class="duel-link"><input id="duel-url" type="text" readonly value="${esc(duelLink(d))}" aria-label="Duell-Link"><button class="btn primary" id="duel-copy" type="button">Link teilen</button></div>
+      <p class="muted small">Deine Punkte (${duelPts(d.a)} von ${d.q.length}, ${fmtSec(d.a.t)}) stecken im Link und werden der anderen Person erst nach ihrer Runde angezeigt. Geheim sind sie nicht – wer sich mit Technik auskennt, kann sie auslesen.</p>
+    </section>`;
+  }
+
+  function duelCompare(d, me) {
+    const w = duelWinner(d.a, d.b);
+    const mine = me === 'a' ? d.a : d.b; const theirs = me === 'a' ? d.b : d.a;
+    const meWon = w === me; const draw = w === 'draw';
+    const head = draw ? 'Unentschieden!' : meWon ? 'Du hast gewonnen!' : `${duelName(theirs, 'Die andere Person')} gewinnt.`;
+    const row = (p, label, win) => `<div class="duel-side ${win ? 'win' : ''}">
+      <span class="duel-who">${label}${win ? ' <span class="pill ok">Sieg</span>' : ''}</span>
+      <strong class="duel-pts">${duelPts(p)} / ${d.q.length}</strong>
+      <span class="muted small">${fmtSec(p.t)}</span>
+      <span class="duel-dots">${[...p.r].map((c) => `<i class="${c === '1' ? 'ok' : 'bad'}"></i>`).join('')}</span>
+    </div>`;
+    return `<section class="panel duel-share">
+      <h2>${head}</h2>
+      ${!draw && duelPts(d.a) === duelPts(d.b) ? '<p class="muted">Gleich viele Punkte – die schnellere Zeit entscheidet.</p>' : ''}
+      <div class="duel-vs">
+        ${row(mine, `Du${mine.n ? ` (${esc(mine.n)})` : ''}`, w === me)}
+        <span class="duel-x" aria-hidden="true">vs.</span>
+        ${row(theirs, duelName(theirs, 'Gegner'), !draw && !meWon)}
+      </div>
+      ${me === 'b' ? `<p>Schick das Ergebnis zurück, damit ${duelName(theirs, 'die andere Person')} es auch sieht:</p>
+      <div class="duel-link"><input id="duel-url" type="text" readonly value="${esc(duelLink(d))}" aria-label="Ergebnis-Link"><button class="btn primary" id="duel-copy" type="button">Ergebnis teilen</button></div>` : ''}
+      <div class="hero-actions"><a class="btn" href="#/duell">${icon.flame}Neues Duell</a></div>
+    </section>`;
+  }
+
+  function bindShare() {
+    const btn = $('#duel-copy'); const inp = $('#duel-url');
+    if (!btn || !inp) return;
+    btn.addEventListener('click', async () => {
+      const url = inp.value;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'MediDesk-Duell', text: 'Ich fordere dich heraus – 10 MFA-Fragen:', url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(url); toast('Link kopiert – jetzt z. B. per Messenger schicken.'); }
+      catch (e) { inp.select(); toast('Bitte den markierten Link kopieren.'); }
+    });
+  }
+
+  function viewDuel(code) {
+    const d = duelDecode(code);
+    if (!d) {
+      render(`${crumbs([['#/duell', 'Duell'], [null, 'Ungültiger Link']])}
+        <section class="panel"><h1>Dieser Duell-Link funktioniert nicht</h1><p>Der Link ist unvollständig oder stammt aus einer älteren Version der App. Am besten startest du ein neues Duell.</p><a class="btn primary" href="#/duell">Neues Duell</a></section>`, 'duell');
+      return;
+    }
+    if (d.b) {
+      // fertiges Duell: Ergebnis aus Sicht der herausfordernden Person
+      const seen = (S.duelSeen || []);
+      if (!seen.includes(code.slice(-24))) {
+        logDuel({ a: 'win', b: 'loss', draw: 'draw' }[duelWinner(d.a, d.b)], d.b.n);
+        S.duelSeen = seen.concat(code.slice(-24)).slice(-50); save();
+      }
+      render(`${crumbs([['#/duell', 'Duell'], [null, 'Ergebnis']])}${duelCompare(d, 'a')}`, 'duell');
+      return;
+    }
+    render(`
+      ${crumbs([['#/duell', 'Duell'], [null, 'Herausforderung']])}
+      <section class="panel duel-invite">
+        <span class="eyebrow">Herausforderung</span>
+        <h1>${duelName(d.a, 'Jemand')} fordert dich heraus!</h1>
+        <p class="lead">${d.q.length} Fragen zur MFA-Prüfung – dieselben, die ${duelName(d.a, 'die andere Person')} schon beantwortet hat. Wer mehr richtig hat, gewinnt; bei Gleichstand zählt die Zeit. Das Ergebnis siehst du direkt danach.</p>
+        ${duelNameInput()}
+        <button class="btn primary" id="duel-accept" type="button">${icon.flame}Herausforderung annehmen</button>
+      </section>
+    `, 'duell');
+    $('#duel-accept').addEventListener('click', () => {
+      const name = readName();
+      playDuel(d.qs, (res) => ({ v: 1, q: d.q, a: d.a, b: { n: name, ...res } }), d.a);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Freitextaufgaben (ungebundene Aufgaben der schriftlichen Prüfung)
   // ---------------------------------------------------------------------------
   const hashStr = (s) => { let h = 0; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
@@ -3505,6 +3675,8 @@
     [/^#\/pruefergespraech$/, viewOral],
     [/^#\/praxistag$/, viewPraxistag],
     [/^#\/beschriften$/, viewLabelHome],
+    [/^#\/duell$/, viewDuelHome],
+    [/^#\/duell\/([\w-]+)$/, viewDuel],
     [/^#\/beschriften\/([\w-]+)$/, viewLabel],
     [/^#\/praxis\/([\w-]+)$/, viewPraxis],
     [/^#\/rechnen$/, viewCalcHome],
